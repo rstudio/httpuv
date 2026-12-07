@@ -20,7 +20,7 @@ RangeResult parseRangeHeader(const std::string& rangeHeader, uint64_t size) {
     return ignore;
   }
   for (size_t i = 0; i < prefix.size(); i++) {
-    if (tolower(rangeHeader[i]) != prefix[i]) {
+    if (tolower(static_cast<unsigned char>(rangeHeader[i])) != prefix[i]) {
       return ignore;
     }
   }
