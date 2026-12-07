@@ -10,6 +10,7 @@
 #include "mime.h"
 #include "staticpath.h"
 #include "fs.h"
+#include "rangeparser.h"
 #include <Rinternals.h>
 
 // ============================================================================
@@ -562,68 +563,34 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
     }
   }
 
-  // Check the HTTP Range header, if it has been specified.
+  // Check the HTTP Range header, if present. Range only applies to GET (RFC
+  // 9110 14.2 ties it to GET specifically), and a 304 response from above
+  // takes precedence over it regardless of method.
   //
-  // We only support a limited form of the HTTP Range header (something like
-  // 'bytes=(\\d+)-(\\d+)?'), so some client requests can't be fulfilled and we
-  // need to fall back on a 200 OK instead.
-  bool hasRange = false;
-  uint64_t start = 0;
-  uint64_t end = pDataSource->fileSize() - 1;
-  if (pRequest->hasHeader("Range")) {
-    std::string rangeHeader = pRequest->getHeader("Range");
-    size_t cursor = rangeHeader.find("bytes=");
-    size_t sep = rangeHeader.find("-", cursor + 6);
-    if (cursor != std::string::npos && sep != std::string::npos && sep != cursor + 6) {
-      // At this point we can be sure we have something like 'bytes=([^-]+)-.*'
-      // and we can try parsing the range itself.
-      char *ptr = ((char *) rangeHeader.c_str()) + cursor + 6; // Skip over 'bytes='.
-      char *endptr = ptr;
-      // strtoull() will return 0 when it can't find a number or ULLONG_MAX on
-      // overflow. Since we can't have a file larger than ULLONG_MAX anyway,
-      // this is OK because we'll just return HTTP 416 below.
-      start = strtoull(ptr, &endptr, 10);
-      if (start == 0 && (endptr == ptr || *endptr != '-')) {
-        // Either there was no number at all or there was garbage *after* the
-        // number but before the '-' separator. This is invalid range syntax
-        // from the client.
-        return error_response(pRequest, 400);
-      }
-      if (start >= pDataSource->fileSize()) {
-        std::shared_ptr<HttpResponse> pResponse = error_response(pRequest, 416);
-        pResponse->headers().push_back(
-          std::make_pair("Content-Range", "bytes */" + toString(pDataSource->fileSize()))
-        );
-        return pResponse;
-      }
-      ptr = endptr + 1; // Skip the '-'.
-      if (*ptr != '\0') {
-        end = strtoull(ptr, &endptr, 10);
-        if (*endptr != '\0' && *endptr != ',') {
-          // We hit a non-digit, non-multirange character at some point.
-          return error_response(pRequest, 400);
-        }
-        if (end < start) {
-          return error_response(pRequest, 400);
-        }
-        ptr = endptr;
-      }
-      // A comma indicates we're parsing a multipart range, which we don't
-      // support. So we need to fallback on 200 behaviour instead when we detect
-      // one.
-      if (*ptr != ',') {
-        if (end > pDataSource->fileSize() - 1) {
-          // The client might not know the size, so the range end is supposed to
-          // be redefined to be the last byte in this case instead of issuing an
-          // error. This also catches overflow in strtoull() above, which would
-          // be OK.
-          //
-          // See: https://tools.ietf.org/html/rfc7233#section-2.1
-          end = pDataSource->fileSize() - 1;
-        }
-        hasRange = pDataSource->setRange(start, end);
-      }
+  // If an If-Range header is present, we only honor Range when If-Range
+  // matches the Last-Modified value this response would send; otherwise we
+  // serve the full file, so a resumed download can't mix bytes from two
+  // versions of the file. We don't support If-Range entity tags (we'd need
+  // to compare against a strong validator we don't track), so any If-Range
+  // value other than an exact Last-Modified match is treated as a mismatch.
+  RangeResult range = { RangeStatus::Ignore, 0, 0 };
+  if (method == "GET" && !client_cache_is_valid && pRequest->hasHeader("Range")) {
+    bool rangeApplies = true;
+    if (pRequest->hasHeader("If-Range")) {
+      rangeApplies =
+        pRequest->getHeader("If-Range") == http_date_string(pDataSource->getMtime());
     }
+    if (rangeApplies) {
+      range = parseRangeHeader(pRequest->getHeader("Range"), pDataSource->fileSize());
+    }
+  }
+
+  if (range.status == RangeStatus::Unsatisfiable) {
+    std::shared_ptr<HttpResponse> pResponse = error_response(pRequest, 416);
+    pResponse->headers().push_back(
+      std::make_pair("Content-Range", "bytes */" + toString(pDataSource->fileSize()))
+    );
+    return pResponse;
   }
 
   // ==================================
@@ -646,9 +613,8 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
   if (client_cache_is_valid) {
     pDataSource2.reset();
     status_code = 304;
-  }
-
-  if (hasRange) {
+  } else if (range.status == RangeStatus::Satisfiable &&
+             pDataSource->setRange(range.start, range.end)) {
     status_code = 206;
   }
 
@@ -695,7 +661,7 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
   if (status_code == 206) {
     respHeaders.push_back(std::make_pair(
       "Content-Range",
-      "bytes " + toString(start) + "-" + toString(end) + "/" + toString(pDataSource2->fileSize())
+      "bytes " + toString(range.start) + "-" + toString(range.end) + "/" + toString(pDataSource->fileSize())
     ));
   }
 
