@@ -997,6 +997,25 @@ test_that("Range headers", {
   expect_equal(length(r$content), 1)
   expect_identical(r$content, file_content[1])
 
+  # Starting at offset 1.
+  handle_setheaders(h, "Range" = "bytes=1-1")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 1-1/%d", file_size)
+  )
+  expect_identical(r$content, file_content[2])
+
+  handle_setheaders(h, "Range" = "bytes=1-")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 1-%d/%d", file_size - 1, file_size)
+  )
+  expect_identical(r$content, file_content[2:file_size])
+
   # Exactly all bytes (0 to size - 1).
   handle_setheaders(h, "Range" = sprintf("bytes=0-%d", file_size - 1))
   r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
