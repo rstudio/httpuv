@@ -879,7 +879,9 @@ test_that("Paths with non-ASCII characters", {
 
 
 test_that("Range headers", {
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(
       staticPaths = list(
         "/" = staticPath(test_path("apps/content"))
@@ -897,19 +899,19 @@ test_that("Range headers", {
   # header it can't use).
   h <- new_handle()
   for (range in c(
-    "bytes=500-100",         # last < first
-    "bytes=notanumber-500",  # garbage first-byte-pos
-    "bytes=0-notanumber",    # garbage last-byte-pos
-    "bytes=500-100, 1000-",  # multi-range (and last < first)
-    "bytes=0-500, 1000-",    # multi-range
+    "bytes=500-100", # last < first
+    "bytes=notanumber-500", # garbage first-byte-pos
+    "bytes=0-notanumber", # garbage last-byte-pos
+    "bytes=500-100, 1000-", # multi-range (and last < first)
+    "bytes=0-500, 1000-", # multi-range
     "bytes=0-500,1000-2000", # multi-range, no space after comma
-    "bytes=500",             # no '-' at all
-    "bytes=5x-10",           # garbage character in first-byte-pos
-    "bytes=0--5",            # '-' is not a digit
-    "bytes= 5-10",           # leading space
-    "bytes=+5-10",           # '+' sign
-    "items=0-10",            # unrecognized unit
-    "invalid"                # not even an attempt at the right syntax
+    "bytes=500", # no '-' at all
+    "bytes=5x-10", # garbage character in first-byte-pos
+    "bytes=0--5", # '-' is not a digit
+    "bytes= 5-10", # leading space
+    "bytes=+5-10", # '+' sign
+    "items=0-10", # unrecognized unit
+    "invalid" # not even an attempt at the right syntax
   )) {
     handle_setheaders(h, "Range" = range)
     r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
@@ -1078,7 +1080,9 @@ test_that("Range is ignored on an empty file", {
   on.exit(unlink(empty_dir, recursive = TRUE))
   file.create(file.path(empty_dir, "empty.txt"))
 
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(staticPaths = list("/" = empty_dir))
   )
   on.exit(s$stop(), add = TRUE)
@@ -1093,7 +1097,9 @@ test_that("Range is ignored on an empty file", {
 
 
 test_that("HEAD requests ignore Range", {
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
   )
   on.exit(s$stop())
@@ -1116,7 +1122,9 @@ test_that("HEAD requests ignore Range", {
 
 
 test_that("A 304 (from If-Modified-Since) takes precedence over Range", {
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
   )
   on.exit(s$stop())
@@ -1143,7 +1151,9 @@ test_that("A 304 (from If-Modified-Since) takes precedence over Range", {
 
 
 test_that("Range responses aren't gzip-encoded", {
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
   )
   on.exit(s$stop())
@@ -1168,7 +1178,9 @@ test_that("Range responses aren't gzip-encoded", {
 
 
 test_that("Accept-Ranges is sent on 200/206 but not 304", {
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
   )
   on.exit(s$stop())
@@ -1197,7 +1209,9 @@ test_that("Accept-Ranges is sent on 200/206 but not 304", {
 
 
 test_that("If-Range", {
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
   )
   on.exit(s$stop())
@@ -1239,7 +1253,9 @@ test_that("If-Range", {
 
 
 test_that("A Range response never sends more bytes than Content-Length", {
-  s <- startServer("127.0.0.1", randomPort(),
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
     list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
   )
   on.exit(s$stop())

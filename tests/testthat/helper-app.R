@@ -239,7 +239,10 @@ raw_http_requests <- function(requests, host, port, timeout = 5) {
   }
 
   lapply(requests, function(request) {
-    writeBin(charToRaw(paste0(paste(request, collapse = "\r\n"), "\r\n\r\n")), con)
+    writeBin(
+      charToRaw(paste0(paste(request, collapse = "\r\n"), "\r\n\r\n")),
+      con
+    )
 
     status_line <- read_line()
 
@@ -255,7 +258,9 @@ raw_http_requests <- function(requests, host, port, timeout = 5) {
     headers <- vapply(parsed, `[[`, character(1), 2)
     names(headers) <- vapply(parsed, `[[`, character(1), 1)
 
-    content_length <- suppressWarnings(as.integer(unname(headers["content-length"])))
+    content_length <- suppressWarnings(as.integer(unname(headers[
+      "content-length"
+    ])))
     body <- if (!is.na(content_length) && content_length > 0) {
       read_exactly(content_length)
     } else {
