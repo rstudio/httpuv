@@ -1,6 +1,6 @@
 # httpuv (development version)
 
-* Files served from static paths now support HTTP range requests, so browsers can seek within `<audio>` and `<video>` elements, interrupted downloads can resume, and clients can read just part of a large file, such as a Parquet file (thanks to @atheriel, #259, #290).
+* Files served from static paths now support HTTP range requests, so browsers can seek within `<audio>` and `<video>` elements, interrupted downloads can resume, and clients can read just part of a large file, such as a Parquet file (thanks to @atheriel, #259, #290, #449).
 
 * The httpuv package is now licensed under the MIT License. (#418)
 
