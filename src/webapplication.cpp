@@ -10,6 +10,7 @@
 #include "mime.h"
 #include "staticpath.h"
 #include "fs.h"
+#include "rangeparser.h"
 #include <Rinternals.h>
 
 // ============================================================================
@@ -562,6 +563,36 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
     }
   }
 
+  // Check the HTTP Range header, if present. Range only applies to GET (RFC
+  // 9110 14.2 ties it to GET specifically), and a 304 response from above
+  // takes precedence over it regardless of method.
+  //
+  // If an If-Range header is present, we only honor Range when If-Range
+  // matches the Last-Modified value this response would send; otherwise we
+  // serve the full file, so a resumed download can't mix bytes from two
+  // versions of the file. We don't support If-Range entity tags (we'd need
+  // to compare against a strong validator we don't track), so any If-Range
+  // value other than an exact Last-Modified match is treated as a mismatch.
+  RangeResult range = { RangeStatus::Ignore, 0, 0 };
+  if (method == "GET" && !client_cache_is_valid && pRequest->hasHeader("Range")) {
+    bool rangeApplies = true;
+    if (pRequest->hasHeader("If-Range")) {
+      rangeApplies =
+        pRequest->getHeader("If-Range") == http_date_string(pDataSource->getMtime());
+    }
+    if (rangeApplies) {
+      range = parseRangeHeader(pRequest->getHeader("Range"), pDataSource->fileSize());
+    }
+  }
+
+  if (range.status == RangeStatus::Unsatisfiable) {
+    std::shared_ptr<HttpResponse> pResponse = error_response(pRequest, 416);
+    pResponse->headers().push_back(
+      std::make_pair("Content-Range", "bytes */" + toString(pDataSource->fileSize()))
+    );
+    return pResponse;
+  }
+
   // ==================================
   // Create the HTTP response
   // ==================================
@@ -582,6 +613,9 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
   if (client_cache_is_valid) {
     pDataSource2.reset();
     status_code = 304;
+  } else if (range.status == RangeStatus::Satisfiable &&
+             pDataSource->setRange(range.start, range.end)) {
+    status_code = 206;
   }
 
   std::shared_ptr<HttpResponse> pResponse = std::shared_ptr<HttpResponse>(
@@ -621,6 +655,14 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
     respHeaders.push_back(std::make_pair("Content-Length", toString(pDataSource->size())));
     respHeaders.push_back(std::make_pair("Content-Type", content_type));
     respHeaders.push_back(std::make_pair("Last-Modified", http_date_string(pDataSource->getMtime())));
+    respHeaders.push_back(std::make_pair("Accept-Ranges", "bytes"));
+  }
+
+  if (status_code == 206) {
+    respHeaders.push_back(std::make_pair(
+      "Content-Range",
+      "bytes " + toString(range.start) + "-" + toString(range.end) + "/" + toString(pDataSource->fileSize())
+    ));
   }
 
   return pResponse;

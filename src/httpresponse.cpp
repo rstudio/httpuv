@@ -84,7 +84,9 @@ void HttpResponse::writeResponse() {
   if (contentEncoding) {
     // The response already has a Content-Encoding
     gzip = false;
-  } else if (_statusCode == 101 || _pBody == nullptr) {
+  } else if (_statusCode == 101 || _statusCode == 206 || _pBody == nullptr) {
+    // A 206 response's Content-Range offsets refer to the identity encoding
+    // of the body, so it must not be content-coded.
     gzip = false;
   } else {
     RequestHeaders h = _pRequest->headers();

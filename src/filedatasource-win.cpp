@@ -49,24 +49,54 @@ FileDataSourceResult FileDataSource::initialize(const std::string& path, bool ow
   }
 
 
-  if (!GetFileSizeEx(_hFile, &_length)) {
+  if (!GetFileSizeEx(_hFile, &_fsize)) {
     CloseHandle(_hFile);
     _hFile = INVALID_HANDLE_VALUE;
     _lastErrorMessage = "Error retrieving file size for " + path + ": " + toString(GetLastError()) + "\n";
     return FDS_ERROR;
   }
+  _payloadSize = _fsize.QuadPart;
+  _bytesRemaining = _payloadSize;
 
   return FDS_OK;
 }
 
 uint64_t FileDataSource::size() const {
-  return _length.QuadPart;
+  return _payloadSize;
+}
+
+uint64_t FileDataSource::fileSize() const {
+  return _fsize.QuadPart;
+}
+
+bool FileDataSource::setRange(uint64_t start, uint64_t end) {
+  ASSERT_BACKGROUND_THREAD()
+  // end is an inclusive index, so the last valid value is _fsize - 1.
+  if (end >= (uint64_t)_fsize.QuadPart || end < start) {
+    return false;
+  }
+  LARGE_INTEGER position = {0};
+  position.QuadPart = start;
+  // When using FILE_BEGIN, position is interpreted as an unsigned value.
+  if (!SetFilePointerEx(_hFile, position, NULL, FILE_BEGIN)) {
+    err_printf("Error in SetFilePointerEx: %d\n", GetLastError());
+    return false;
+  }
+  _payloadSize = end - start + 1;
+  _bytesRemaining = _payloadSize;
+  return true;
 }
 
 uv_buf_t FileDataSource::getData(size_t bytesDesired) {
   ASSERT_BACKGROUND_THREAD()
-  if (bytesDesired == 0)
+  if (bytesDesired == 0 || _bytesRemaining == 0)
     return uv_buf_init(NULL, 0);
+
+  // Never read past the end of the range set by setRange() (or, absent a
+  // range, the end of the file).
+  if ((uint64_t)bytesDesired > _bytesRemaining) {
+    bytesDesired = (size_t)_bytesRemaining;
+  }
 
   char* buffer = (char*)malloc(bytesDesired);
   if (!buffer) {
@@ -80,6 +110,8 @@ uv_buf_t FileDataSource::getData(size_t bytesDesired) {
     free(buffer);
     throw std::runtime_error("File read failed");
   }
+
+  _bytesRemaining -= bytesRead;
 
   return uv_buf_init(buffer, bytesRead);
 }

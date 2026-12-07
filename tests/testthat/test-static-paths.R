@@ -876,3 +876,421 @@ test_that("Paths with non-ASCII characters", {
   expect_identical(r$status_code, 200L)
   expect_identical(r$content, file_content)
 })
+
+
+test_that("Range headers", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(
+      staticPaths = list(
+        "/" = staticPath(test_path("apps/content"))
+      )
+    )
+  )
+  on.exit(s$stop())
+
+  file_size <- file.info(test_path("apps/content/mtcars.csv"))$size
+  file_content <- raw_file_content(test_path("apps/content/mtcars.csv"))
+
+  # Invalid syntax, unknown units, multi-range and last < first are all
+  # ignored, falling back to a normal 200 response, rather than erroring
+  # (RFC 9110 14.2 permits, but does not require, a server to reject a Range
+  # header it can't use).
+  h <- new_handle()
+  for (range in c(
+    "bytes=500-100", # last < first
+    "bytes=notanumber-500", # garbage first-byte-pos
+    "bytes=0-notanumber", # garbage last-byte-pos
+    "bytes=500-100, 1000-", # multi-range (and last < first)
+    "bytes=0-500, 1000-", # multi-range
+    "bytes=0-500,1000-2000", # multi-range, no space after comma
+    "bytes=500", # no '-' at all
+    "bytes=5x-10", # garbage character in first-byte-pos
+    "bytes=0--5", # '-' is not a digit
+    "bytes= 5-10", # leading space
+    "bytes=+5-10", # '+' sign
+    "items=0-10", # unrecognized unit
+    "invalid" # not even an attempt at the right syntax
+  )) {
+    handle_setheaders(h, "Range" = range)
+    r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+    expect_identical(r$status_code, 200L, info = range)
+    expect_identical(r$content, file_content, info = range)
+  }
+
+  # bytes=-0 is a suffix-length range that selects zero bytes, so it's
+  # unsatisfiable (distinct from a bare "-0" being invalid syntax).
+  handle_setheaders(h, "Range" = "bytes=-0")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 416L)
+
+  # A first-byte-pos large enough to overflow uint64_t is unsatisfiable, just
+  # like any other first-byte-pos beyond the end of the file.
+  handle_setheaders(h, "Range" = "bytes=99999999999999999999-")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 416L)
+
+  # A suffix-length large enough to overflow uint64_t is still "longer than
+  # the file", so (consistent with any other too-long suffix) it selects the
+  # whole file.
+  handle_setheaders(h, "Range" = "bytes=-99999999999999999999")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 0-%d/%d", file_size - 1, file_size)
+  )
+  expect_identical(r$content, file_content)
+
+  # Range starts beyond file length.
+  handle_setheaders(h, "Range" = "bytes=10000-20000")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 416L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes */%d", file_size)
+  )
+
+  # Range starts *exactly* one byte beyond file size.
+  handle_setheaders(h, "Range" = sprintf("bytes=%d-20000", file_size))
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 416L)
+
+  # A suffix-length range (bytes=-N), now supported.
+  handle_setheaders(h, "Range" = "bytes=-500")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes %d-%d/%d", file_size - 500, file_size - 1, file_size)
+  )
+  expect_identical(r$content, file_content[(file_size - 499):file_size])
+
+  # A suffix-length range longer than the file selects the whole file.
+  handle_setheaders(h, "Range" = sprintf("bytes=-%d", file_size + 1000))
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 0-%d/%d", file_size - 1, file_size)
+  )
+  expect_identical(r$content, file_content)
+
+  # Start of a file.
+  handle_setheaders(h, "Range" = "bytes=0-499")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 0-499/%d", file_size)
+  )
+  expect_equal(length(r$content), 500)
+  expect_identical(r$content, file_content[1:500])
+
+  # Exactly 1 byte.
+  handle_setheaders(h, "Range" = "bytes=0-0")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 0-0/%d", file_size)
+  )
+  expect_equal(length(r$content), 1)
+  expect_identical(r$content, file_content[1])
+
+  # Starting at offset 1.
+  handle_setheaders(h, "Range" = "bytes=1-1")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 1-1/%d", file_size)
+  )
+  expect_identical(r$content, file_content[2])
+
+  handle_setheaders(h, "Range" = "bytes=1-")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 1-%d/%d", file_size - 1, file_size)
+  )
+  expect_identical(r$content, file_content[2:file_size])
+
+  # Exactly all bytes (0 to size - 1).
+  handle_setheaders(h, "Range" = sprintf("bytes=0-%d", file_size - 1))
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 0-%d/%d", file_size - 1, file_size)
+  )
+  expect_equal(length(r$content), file_size)
+  expect_identical(r$content, file_content)
+
+  # Last-byte-pos equal to size is past EOF; the valid last index is size - 1.
+  handle_setheaders(h, "Range" = sprintf("bytes=0-%d", file_size))
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 0-%d/%d", file_size - 1, file_size)
+  )
+  expect_identical(r$content, file_content)
+
+  # End of a file.
+  handle_setheaders(h, "Range" = "bytes=1000-")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 1000-%d/%d", file_size - 1, file_size)
+  )
+  expect_equal(length(r$content), (file_size - 1000))
+  expect_identical(r$content, file_content[1001:file_size])
+
+  # End of a smaller file than expected (clamped end).
+  handle_setheaders(h, "Range" = "bytes=1000-2000")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes 1000-%d/%d", file_size - 1, file_size)
+  )
+  expect_equal(length(r$content), (file_size - 1000))
+  expect_identical(r$content, file_content[1001:file_size])
+
+  # The last 1 byte.
+  handle_setheaders(h, "Range" = sprintf("bytes=%d-2000", file_size - 1))
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(
+    parse_headers_list(r$headers)$`content-range`,
+    sprintf("bytes %d-%d/%d", file_size - 1, file_size - 1, file_size)
+  )
+  expect_equal(length(r$content), 1)
+  expect_identical(r$content, file_content[file_size])
+})
+
+
+test_that("Range is ignored on an empty file", {
+  empty_dir <- tempfile("httpuv_test_empty")
+  dir.create(empty_dir)
+  on.exit(unlink(empty_dir, recursive = TRUE))
+  file.create(file.path(empty_dir, "empty.txt"))
+
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(staticPaths = list("/" = empty_dir))
+  )
+  on.exit(s$stop(), add = TRUE)
+
+  h <- new_handle()
+  handle_setheaders(h, "Range" = "bytes=0-10")
+  r <- fetch(local_url("/empty.txt", s$getPort()), h)
+  expect_identical(r$status_code, 200L)
+  expect_equal(length(r$content), 0)
+  expect_false("content-range" %in% names(parse_headers_list(r$headers)))
+})
+
+
+test_that("HEAD requests ignore Range", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
+  )
+  on.exit(s$stop())
+
+  h <- new_handle(nobody = TRUE)
+  handle_setheaders(h, "Range" = "bytes=0-10")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h, gzip = FALSE)
+  expect_identical(r$status_code, 200L)
+  expect_equal(length(r$content), 0)
+  h_resp <- parse_headers_list(r$headers)
+  expect_identical(
+    as.integer(h_resp$`content-length`),
+    as.integer(file.info(test_path("apps/content/mtcars.csv"))$size)
+  )
+
+  # The server must still be alive and serving requests normally afterwards.
+  r2 <- fetch(local_url("/mtcars.csv", s$getPort()))
+  expect_identical(r2$status_code, 200L)
+})
+
+
+test_that("A 304 (from If-Modified-Since) takes precedence over Range", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
+  )
+  on.exit(s$stop())
+
+  file_mtime <- as.POSIXct(trunc(
+    file.info(test_path("apps/content/mtcars.csv"))$mtime
+  ))
+
+  h <- new_handle()
+  handle_setheaders(
+    h,
+    "If-Modified-Since" = http_date_string(file_mtime + 1),
+    "Range" = "bytes=0-10"
+  )
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 304L)
+  expect_equal(length(r$content), 0)
+  expect_false("content-range" %in% names(parse_headers_list(r$headers)))
+
+  # The server must still be alive and serving requests normally afterwards.
+  r2 <- fetch(local_url("/mtcars.csv", s$getPort()))
+  expect_identical(r2$status_code, 200L)
+})
+
+
+test_that("Range responses aren't gzip-encoded", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
+  )
+  on.exit(s$stop())
+
+  file_content <- raw_file_content(test_path("apps/content/mtcars.csv"))
+
+  h <- new_handle()
+  handle_setheaders(h, "Range" = "bytes=0-99")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h, gzip = TRUE)
+  expect_identical(r$status_code, 206L)
+  expect_false("content-encoding" %in% names(parse_headers_list(r$headers)))
+  expect_identical(r$content, file_content[1:100])
+
+  # A regular (non-Range) response can still be gzip-encoded.
+  r2 <- fetch(local_url("/mtcars.csv", s$getPort()), gzip = TRUE)
+  expect_identical(r2$status_code, 200L)
+  expect_identical(
+    parse_headers_list(r2$headers)$`content-encoding`,
+    "gzip"
+  )
+})
+
+
+test_that("Accept-Ranges is sent on 200/206 but not 304", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
+  )
+  on.exit(s$stop())
+
+  r <- fetch(local_url("/mtcars.csv", s$getPort()))
+  expect_identical(parse_headers_list(r$headers)$`accept-ranges`, "bytes")
+
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), new_handle(nobody = TRUE))
+  expect_identical(parse_headers_list(r$headers)$`accept-ranges`, "bytes")
+
+  h <- new_handle()
+  handle_setheaders(h, "Range" = "bytes=0-10")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(parse_headers_list(r$headers)$`accept-ranges`, "bytes")
+
+  file_mtime <- as.POSIXct(trunc(
+    file.info(test_path("apps/content/mtcars.csv"))$mtime
+  ))
+  h2 <- new_handle()
+  handle_setheaders(h2, "If-Modified-Since" = http_date_string(file_mtime + 1))
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h2)
+  expect_identical(r$status_code, 304L)
+  expect_false("accept-ranges" %in% names(parse_headers_list(r$headers)))
+})
+
+
+test_that("If-Range", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
+  )
+  on.exit(s$stop())
+
+  file_content <- raw_file_content(test_path("apps/content/mtcars.csv"))
+
+  r0 <- fetch(local_url("/mtcars.csv", s$getPort()))
+  last_modified <- parse_headers_list(r0$headers)$`last-modified`
+
+  # If-Range matches Last-Modified exactly: Range is honored.
+  h <- new_handle()
+  handle_setheaders(h, "If-Range" = last_modified, "Range" = "bytes=0-9")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 206L)
+  expect_identical(r$content, file_content[1:10])
+
+  # If-Range names a different date: Range is ignored, full file returned.
+  handle_setheaders(
+    h,
+    "If-Range" = "Mon, 01 Jan 2000 00:00:00 GMT",
+    "Range" = "bytes=0-9"
+  )
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 200L)
+  expect_identical(r$content, file_content)
+
+  # If-Range looks like a strong entity tag: not supported, so ignored.
+  handle_setheaders(h, "If-Range" = "\"abc\"", "Range" = "bytes=0-9")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 200L)
+  expect_identical(r$content, file_content)
+
+  # If-Range looks like a weak entity tag: likewise ignored.
+  handle_setheaders(h, "If-Range" = "W/\"abc\"", "Range" = "bytes=0-9")
+  r <- fetch(local_url("/mtcars.csv", s$getPort()), h)
+  expect_identical(r$status_code, 200L)
+  expect_identical(r$content, file_content)
+})
+
+
+test_that("A Range response never sends more bytes than Content-Length", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(staticPaths = list("/" = staticPath(test_path("apps/content"))))
+  )
+  on.exit(s$stop())
+
+  file_content <- raw_file_content(test_path("apps/content/mtcars.csv"))
+  file_size <- length(file_content)
+
+  responses <- raw_http_requests(
+    list(
+      c(
+        "GET /mtcars.csv HTTP/1.1",
+        sprintf("Host: 127.0.0.1:%d", s$getPort()),
+        "Range: bytes=0-99",
+        "Connection: keep-alive"
+      ),
+      c(
+        "GET /mtcars.csv HTTP/1.1",
+        sprintf("Host: 127.0.0.1:%d", s$getPort()),
+        "Connection: close"
+      )
+    ),
+    "127.0.0.1",
+    s$getPort()
+  )
+
+  r1 <- responses[[1]]
+  expect_identical(r1$status_line, "HTTP/1.1 206 Partial Content")
+  expect_identical(as.integer(r1$headers[["content-length"]]), 100L)
+  expect_identical(r1$body, file_content[1:100])
+
+  # If the server had written the whole file after a too-short Content-Length,
+  # these bytes would've been consumed above, and the second response's
+  # status line would instead be read from file content left on the wire.
+  r2 <- responses[[2]]
+  expect_identical(r2$status_line, "HTTP/1.1 200 OK")
+  expect_identical(as.integer(r2$headers[["content-length"]]), file_size)
+  expect_identical(r2$body, file_content)
+})
