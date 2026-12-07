@@ -156,3 +156,112 @@ http_date_string <- function(time) {
     tz = "GMT"
   )
 }
+
+# Sends one or more raw HTTP requests in turn over a single blocking,
+# keep-alive TCP connection, and reads back exactly as many bytes as each
+# response's Content-Length header promises. Unlike curl-based fetch(), which
+# stops reading at Content-Length regardless of how many bytes the server
+# actually wrote, this lets tests notice a server that sends a body longer
+# (or shorter) than it claimed: any extra bytes are left on the wire, so the
+# next request's response is read starting mid-garbage instead of at its
+# status line.
+#
+# `requests` is a list of character vectors, each one a request's header
+# lines (no trailing blank line; that's added automatically). Returns a list
+# of lists, each with `status_line`, `headers` (a named character vector with
+# lowercased names) and `body` (raw).
+raw_http_requests <- function(requests, host, port, timeout = 5) {
+  con <- socketConnection(
+    host = host,
+    port = port,
+    open = "r+b",
+    blocking = TRUE,
+    timeout = timeout
+  )
+  on.exit(close(con))
+
+  # readBin() on a socket connection returns however many bytes are
+  # immediately available, up to `n`; it does not block until all `n` have
+  # arrived, even with blocking = TRUE. In particular, the response body is
+  # written asynchronously after the headers (as a separate libuv write,
+  # once the header write's own callback fires), so a read can easily race
+  # ahead of it and see nothing yet. Poll briefly until `n` bytes have
+  # arrived, the connection closes, or `timeout` elapses since the last byte
+  # was received.
+  read_exactly <- function(n) {
+    result <- raw(0)
+    deadline <- Sys.time() + timeout
+    repeat {
+      chunk <- readBin(con, "raw", n = n - length(result))
+      if (length(chunk) > 0) {
+        result <- c(result, chunk)
+        deadline <- Sys.time() + timeout
+      }
+      if (length(result) >= n) {
+        break
+      }
+      if (length(chunk) == 0) {
+        if (Sys.time() > deadline) {
+          break
+        }
+        Sys.sleep(0.01)
+      }
+    }
+    result
+  }
+
+  read_line <- function() {
+    bytes <- raw(0)
+    repeat {
+      b <- read_exactly(1)
+      if (length(b) == 0) {
+        break
+      }
+      bytes <- c(bytes, b)
+      n <- length(bytes)
+      if (n >= 2 && bytes[n - 1] == as.raw(0x0d) && bytes[n] == as.raw(0x0a)) {
+        bytes <- bytes[seq_len(n - 2)]
+        break
+      }
+    }
+    rawToChar(bytes)
+  }
+
+  parse_header_line <- function(line) {
+    idx <- regexpr(": ", line, fixed = TRUE)
+    if (idx == -1) {
+      return(NULL)
+    }
+    c(
+      tolower(substr(line, 1, idx - 1)),
+      substr(line, idx + 2, nchar(line))
+    )
+  }
+
+  lapply(requests, function(request) {
+    writeBin(charToRaw(paste0(paste(request, collapse = "\r\n"), "\r\n\r\n")), con)
+
+    status_line <- read_line()
+
+    header_lines <- character()
+    repeat {
+      line <- read_line()
+      if (nchar(line) == 0) {
+        break
+      }
+      header_lines <- c(header_lines, line)
+    }
+    parsed <- Filter(Negate(is.null), lapply(header_lines, parse_header_line))
+    headers <- vapply(parsed, `[[`, character(1), 2)
+    names(headers) <- vapply(parsed, `[[`, character(1), 1)
+
+    content_length <- suppressWarnings(as.integer(unname(headers["content-length"])))
+    body <- if (!is.na(content_length) && content_length > 0) {
+      read_exactly(content_length)
+    } else {
+      raw(0)
+    }
+
+    list(status_line = status_line, headers = headers, body = body)
+  })
+}
