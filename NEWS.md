@@ -1,5 +1,7 @@
 # httpuv (development version)
 
+* Static file responses now support the HTTP `Range` request header (RFC 9110), including suffix ranges (`bytes=-500`) and `If-Range`. This enables byte-range requests such as seeking in `<audio>`/`<video>` elements, resuming interrupted downloads, and reading partial files (e.g. Parquet) directly from a static path (thanks to @atheriel, #259, #290).
+
 * The httpuv package is now licensed under the MIT License. (#418)
 
 * Fixed #439: Multiple `Cookie` request headers are now combined with `"; "` instead of `","`, as required by RFC 6265 (thanks to @andyquinterom, #440).
