@@ -21,7 +21,9 @@ test_that("closing a WebSocket before R sees it open does not warn", {
   # Wait without letting `later` run any callbacks.
   busy_wait <- function(secs) {
     start <- Sys.time()
-    while (as.numeric(Sys.time() - start, units = "secs") < secs) NULL
+    while (as.numeric(Sys.time() - start, units = "secs") < secs) {
+      NULL
+    }
   }
 
   # Braces keep `later` from running callbacks between these lines when the
@@ -62,7 +64,9 @@ test_that("closing a WebSocket before R sees it open does not warn", {
   }
 
   expect_no_warning({
-    for (i in 1:20) later::run_now(0.01)
+    for (i in 1:20) {
+      later::run_now(0.01)
+    }
   })
   # Confirms the race happened: R never saw the connection open.
   expect_false(ws_opened)
