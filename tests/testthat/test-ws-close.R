@@ -4,10 +4,10 @@
 skip_if_not_installed("websocket")
 
 # Start a server whose WebSocket close handlers are `close_handlers`, connect a
-# client, close it, and run the event loop so the server handles the close.
-# Errors that escape from later::run_now() are not caught here, so they reach
-# the caller.
-run_ws_close <- function(close_handlers) {
+# client, close it, and run the event loop until `done()` returns TRUE (the
+# server has run the close handlers). Errors that escape from later::run_now()
+# are not caught here, so they reach the caller.
+run_ws_close <- function(close_handlers, done) {
   server_opened <- FALSE
   random_port <- randomPort()
 
@@ -25,27 +25,17 @@ run_ws_close <- function(close_handlers) {
   )
   on.exit(srv$stop())
 
-  # Braces keep later from running callbacks early if pasted at the console.
-  {
-    ws_client <- websocket::WebSocket$new(sprintf(
-      "ws://127.0.0.1:%s",
-      random_port
-    ))
-    ws_client$onOpen(function(event) ws_client$close())
-  }
+  ws_client <- websocket::WebSocket$new(sprintf(
+    "ws://127.0.0.1:%s",
+    random_port
+  ))
+  ws_client$onOpen(function(event) ws_client$close())
 
   loop_start <- as.numeric(Sys.time())
-  while (!server_opened) {
+  while (!server_opened || !done()) {
     if (as.numeric(Sys.time()) - loop_start > 10) {
       stop("run loop timed out")
     }
-    later::run_now(0.1)
-  }
-
-  # Give the client's close time to reach the server and the server's close
-  # handlers time to run.
-  close_start <- as.numeric(Sys.time())
-  while (as.numeric(Sys.time()) - close_start < 1) {
     later::run_now(0.1)
   }
 }
@@ -61,7 +51,7 @@ test_that("an error in a WebSocket onClose handler doesn't escape, and other han
     run_ws_close(list(
       function() stop("boom in onClose"),
       function() later_ran <<- TRUE
-    ))
+    ), done = function() later_ran)
   )
   expect_true(later_ran)
 })
@@ -86,7 +76,7 @@ test_that("an interrupt in a WebSocket onClose handler doesn't escape", {
               list()
             ))
           }
-        ))
+        ), done = function() close_ran)
         "returned normally"
       },
       interrupt = function(e) "interrupt escaped"
