@@ -70,6 +70,8 @@ To update libuv to a new version, do the following:
     git cherry-pick 1431d4f
     ```
 
+* Re-apply the `const` fixes for `strchr()` and `strrchr()`, unless the new libuv version already has them. See "Keep `const` on `strchr()` and `strrchr()` results" below.
+
 * If the cherry-picked commits needed any modification, update this README to refer to the new cherry-picked commits, then commit.
 
 * Check for any C files that have a "#pragma" with "diagnostic ignored". If any are found, replace `#pragma` with `# pragma` and add it to the set of commits to cherry-pick.
@@ -133,6 +135,24 @@ This fix modifies src/libuv/configure.ac by adding the following line:
 ```
 CC_CHECK_CFLAGS_APPEND([-Wno-declaration-after-statement])
 ```
+
+#### Keep `const` on `strchr()` and `strrchr()` results
+
+With newer glibc and GCC (seen with GCC 15.2 on Ubuntu, December 2026), `strchr()` and `strrchr()` return `const char*` when given a `const char*`. libuv 1.43 stores those results in `char*`, which gives this significant warning:
+
+```
+* checking whether package 'httpuv' can be installed ... WARNING
+Found the following significant warnings:
+  src/unix/internal.h:319:5: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+  src/inet.c:162:7: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+```
+
+The fix, which matches newer upstream libuv, changes two places:
+
+* In src/libuv/src/unix/internal.h, `uv__basename_r()` returns `const char*`, and its local `s` is `const char*`.
+* In src/libuv/src/inet.c, `uv_inet_pton()` declares `p` as `const char*`.
+
+See [#453](https://github.com/rstudio/httpuv/issues/453).
 
 
 #### Run `autogen.sh`
