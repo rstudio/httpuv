@@ -240,9 +240,15 @@ std::shared_ptr<HttpResponse> listToResponse(
   );
   CharacterVector headerNames = responseHeaders.names();
   for (R_len_t i = 0; i < responseHeaders.size(); i++) {
-    pResp->addHeader(
-      std::string((char*)headerNames[i], headerNames[i].size()),
-      Rcpp::as<std::string>(responseHeaders[i]));
+    std::string name((char*)headerNames[i], headerNames[i].size());
+    std::string value = Rcpp::as<std::string>(responseHeaders[i]);
+    // HttpResponse adds a default Date header. Date must appear only once
+    // (RFC 9110 section 6.6.1), so a user-supplied Date replaces the default.
+    if (strcasecmp(name.c_str(), "Date") == 0) {
+      pResp->setHeader(name, value);
+    } else {
+      pResp->addHeader(name, value);
+    }
   }
 
   return pResp;
@@ -606,6 +612,10 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
           respHeaders.push_back(*it);
         }
 
+      } else if (strcasecmp(it->first.c_str(), "Date") == 0) {
+        // A user-supplied Date replaces the default one, so that Date
+        // appears only once (RFC 9110 section 6.6.1).
+        pResponse->setHeader(it->first, it->second);
       } else {
         // For a normal 200 response, add all headers.
         respHeaders.push_back(*it);

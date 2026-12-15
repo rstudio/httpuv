@@ -6,6 +6,8 @@
 
 * Fixed #453: The bundled libuv no longer gives a "discards 'const' qualifier" compiler warning with newer GCC and glibc (#454).
 
+* Fixed #447: A `Date` header supplied by an app response or by `staticPathOptions(headers=)` now replaces httpuv's default `Date` header, instead of being sent as a second `Date` header (thanks to @JElchison, #452).
+
 * Updated stale URLs in the documentation and comments (thanks to @vikram-rawat, #286, #444).
 
 # httpuv 1.6.17

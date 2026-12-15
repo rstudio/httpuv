@@ -147,3 +147,30 @@ test_that("Content length depends on the presence of 'body'", {
   expect_identical(parse_headers_list(r3$headers)$`content-length`, NULL)
   expect_identical(parse_headers_list(r4$headers)$`content-length`, NULL)
 })
+
+test_that("A user-supplied Date header replaces the default one (#447)", {
+  user_date <- "Thu, 01 Jan 2015 00:00:00 GMT"
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(
+      call = function(req) {
+        headers <- if (req$PATH_INFO == "/date") list(date = user_date)
+        list(status = 200L, headers = headers, body = "")
+      }
+    )
+  )
+  on.exit(s$stop())
+
+  date_lines <- function(path) {
+    r <- fetch(local_url(path, s$getPort()))
+    lines <- strsplit(rawToChar(r$headers), "\r\n")[[1]]
+    sub("^[Dd]ate: ", "", grep("^date:", lines, ignore.case = TRUE, value = TRUE))
+  }
+
+  # User supplies Date: only that value is sent.
+  expect_identical(date_lines("/date"), user_date)
+
+  # User does not supply Date: one default Date is sent.
+  expect_length(date_lines("/"), 1)
+})
