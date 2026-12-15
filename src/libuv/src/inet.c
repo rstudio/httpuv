@@ -157,7 +157,8 @@ int uv_inet_pton(int af, const char* src, void* dst) {
     return (inet_pton4(src, dst));
   case AF_INET6: {
     int len;
-    char tmp[UV__INET6_ADDRSTRLEN], *s, *p;
+    char tmp[UV__INET6_ADDRSTRLEN], *s;
+    const char *p;
     s = (char*) src;
     p = strchr(src, '%');
     if (p != NULL) {

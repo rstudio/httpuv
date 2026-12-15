@@ -519,7 +519,7 @@ static int uv__makedir_p(const char *dir) {
  */
 static int uv__make_subdirs_p(const char *filename) {
   char cmd[2048];
-  char *p;
+  const char *p;
   int rc = 0;
 
   /* Strip off the monitor file name */
