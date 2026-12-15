@@ -59,6 +59,8 @@ test_that("an error in a WebSocket onClose handler doesn't escape, and other han
 test_that("an interrupt in a WebSocket onClose handler doesn't escape", {
   skip_on_cran()
   close_ran <- FALSE
+  # Set so the last check reports a clear failure if an error escapes.
+  result <- NULL
 
   # Pressing Ctrl-C while a handler runs signals an interrupt condition, and R
   # then jumps out of the handler. Here, the outer tryCatch() makes R jump out
