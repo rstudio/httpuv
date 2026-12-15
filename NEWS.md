@@ -8,6 +8,8 @@
 
 * Updated stale URLs in the documentation and comments (thanks to @vikram-rawat, #286, #444).
 
+* Fixed #256: A WebSocket that closes before its `onWSOpen` handler runs (for example, when a browser page is reloaded quickly) no longer gives the warning `object '...' not found`. (#451)
+
 # httpuv 1.6.17
 
 * Closed #426: Uses native symbol registration for calls into compiled code, resulting in performance gains from not having to perform a lookup on each call. (#427)

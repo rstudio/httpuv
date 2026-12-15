@@ -284,9 +284,16 @@ AppWrapper <- R6Class(
       }
     },
     onWSClose = function(handle) {
-      ws <- private$wsconns[[wsconn_address(handle)]]
+      key <- wsconn_address(handle)
+      ws <- private$wsconns[[key]]
+      # The client can drop the connection before onWSOpen runs in R (#256).
+      # Then R never stored it and no close handlers were added, so there is
+      # nothing to clean up.
+      if (is.null(ws)) {
+        return(invisible())
+      }
       ws$handle <- NULL
-      rm(list = wsconn_address(handle), envir = private$wsconns)
+      rm(list = key, envir = private$wsconns)
 
       for (handler in ws$closeCallbacks) {
         handler()
