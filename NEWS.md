@@ -6,6 +6,8 @@
 
 * Fixed #453: The bundled libuv no longer gives a "discards 'const' qualifier" compiler warning with newer GCC and glibc (#454).
 
+* Fixed #130: An error or interrupt (Ctrl-C) in a WebSocket `onClose()` handler no longer escapes as `c++ exception (unknown reason)`. An error in one `onClose()` handler is now printed and the other `onClose()` handlers still run.
+
 * Updated stale URLs in the documentation and comments (thanks to @vikram-rawat, #286, #444).
 
 # httpuv 1.6.17

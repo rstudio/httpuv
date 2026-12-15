@@ -288,8 +288,10 @@ AppWrapper <- R6Class(
       ws$handle <- NULL
       rm(list = wsconn_address(handle), envir = private$wsconns)
 
+      # Run each handler in try() so that an error in one handler is reported
+      # but doesn't stop the other handlers from running.
       for (handler in ws$closeCallbacks) {
-        handler()
+        try(handler())
       }
     },
 
