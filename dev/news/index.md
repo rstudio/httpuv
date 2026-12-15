@@ -11,6 +11,11 @@
   [@andyquinterom](https://github.com/andyquinterom),
   [\#440](https://github.com/rstudio/httpuv/issues/440)).
 
+- Fixed [\#453](https://github.com/rstudio/httpuv/issues/453): The
+  bundled libuv no longer gives a “discards ‘const’ qualifier” compiler
+  warning with newer GCC and glibc
+  ([\#454](https://github.com/rstudio/httpuv/issues/454)).
+
 - Updated stale URLs in the documentation and comments (thanks to
   [@vikram-rawat](https://github.com/vikram-rawat),
   [\#286](https://github.com/rstudio/httpuv/issues/286),
