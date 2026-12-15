@@ -48,10 +48,13 @@ test_that("an error in a WebSocket onClose handler doesn't escape, and other han
 
   later_ran <- FALSE
   expect_no_error(
-    run_ws_close(list(
-      function() stop("boom in onClose"),
-      function() later_ran <<- TRUE
-    ), done = function() later_ran)
+    run_ws_close(
+      list(
+        function() stop("boom in onClose"),
+        function() later_ran <<- TRUE
+      ),
+      done = function() later_ran
+    )
   )
   expect_true(later_ran)
 })
@@ -70,15 +73,18 @@ test_that("an interrupt in a WebSocket onClose handler doesn't escape", {
   expect_no_error(
     result <- tryCatch(
       {
-        run_ws_close(list(
-          function() {
-            close_ran <<- TRUE
-            signalCondition(structure(
-              class = c("interrupt", "condition"),
-              list()
-            ))
-          }
-        ), done = function() close_ran)
+        run_ws_close(
+          list(
+            function() {
+              close_ran <<- TRUE
+              signalCondition(structure(
+                class = c("interrupt", "condition"),
+                list()
+              ))
+            }
+          ),
+          done = function() close_ran
+        )
         "returned normally"
       },
       interrupt = function(e) "interrupt escaped"
