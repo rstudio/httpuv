@@ -21,6 +21,12 @@
   [\#286](https://github.com/rstudio/httpuv/issues/286),
   [\#444](https://github.com/rstudio/httpuv/issues/444)).
 
+- Fixed [\#256](https://github.com/rstudio/httpuv/issues/256): A
+  WebSocket that closes before its `onWSOpen` handler runs (for example,
+  when a browser page is reloaded quickly) no longer gives the warning
+  `object '...' not found`.
+  ([\#451](https://github.com/rstudio/httpuv/issues/451))
+
 ## httpuv 1.6.17
 
 CRAN release: 2026-03-18
