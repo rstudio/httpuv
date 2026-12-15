@@ -289,6 +289,8 @@ AppWrapper <- R6Class(
       # The client can drop the connection before onWSOpen runs in R. Then R
       # never stored it, and there is nothing to clean up (#256).
       if (is.null(ws)) {
+        # When `ws` is `NULL`, R's `onWSOpen` never ran, so no close handlers
+        # were ever added.
         return(invisible())
       }
       ws$handle <- NULL
