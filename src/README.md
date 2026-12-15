@@ -147,12 +147,13 @@ Found the following significant warnings:
   src/inet.c:162:7: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
 ```
 
-The fix, which matches newer upstream libuv, changes two places:
+The fix changes three places:
 
-* In src/libuv/src/unix/internal.h, `uv__basename_r()` returns `const char*`, and its local `s` is `const char*`.
-* In src/libuv/src/inet.c, `uv_inet_pton()` declares `p` as `const char*`.
+* In src/libuv/src/unix/internal.h, `uv__basename_r()` returns `const char*`, and its local `s` is `const char*`. This matches newer upstream libuv.
+* In src/libuv/src/inet.c, `uv_inet_pton()` declares `p` as `const char*`. This matches newer upstream libuv.
+* In src/libuv/src/unix/aix.c, `uv__make_subdirs_p()` declares `p` as `const char*`. This file is only built on AIX, so this change is not tested.
 
-There is no unit test for this fix, because the bug is a compiler warning and the code's behavior does not change. The `Installed=true Bundled=true` job in .github/workflows/R-CMD-check.yaml tests it instead: that job builds the bundled libuv on `ubuntu-latest` and runs R CMD check, which fails on warnings, so it fails if the warning comes back.
+There is no unit test for this fix, because the bug is a compiler warning and the code's behavior does not change. The `Installed=true Bundled=true` job in .github/workflows/R-CMD-check.yaml tests the first two places instead: that job builds the bundled libuv on `ubuntu-latest` and runs R CMD check, which fails on warnings, so it fails if the warning comes back.
 
 See [#453](https://github.com/rstudio/httpuv/issues/453).
 
