@@ -152,6 +152,8 @@ The fix, which matches newer upstream libuv, changes two places:
 * In src/libuv/src/unix/internal.h, `uv__basename_r()` returns `const char*`, and its local `s` is `const char*`.
 * In src/libuv/src/inet.c, `uv_inet_pton()` declares `p` as `const char*`.
 
+There is no unit test for this fix, because the bug is a compiler warning and the code's behavior does not change. The `Installed=true Bundled=true` job in .github/workflows/R-CMD-check.yaml tests it instead: that job builds the bundled libuv on `ubuntu-latest` and runs R CMD check, which fails on warnings, so it fails if the warning comes back.
+
 See [#453](https://github.com/rstudio/httpuv/issues/453).
 
 
