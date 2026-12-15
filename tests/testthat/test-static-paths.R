@@ -898,7 +898,11 @@ test_that("A Date in staticPathOptions headers replaces the default one (#447)",
   date_lines <- function(path) {
     r <- fetch(local_url(path, s$getPort()), gzip = FALSE)
     lines <- strsplit(rawToChar(r$headers), "\r\n")[[1]]
-    sub("^[Dd]ate: ", "", grep("^date:", lines, ignore.case = TRUE, value = TRUE))
+    sub(
+      "^[Dd]ate: ",
+      "",
+      grep("^date:", lines, ignore.case = TRUE, value = TRUE)
+    )
   }
 
   expect_identical(date_lines("/date/"), user_date)

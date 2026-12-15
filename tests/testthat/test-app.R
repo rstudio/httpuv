@@ -165,7 +165,11 @@ test_that("A user-supplied Date header replaces the default one (#447)", {
   date_lines <- function(path) {
     r <- fetch(local_url(path, s$getPort()))
     lines <- strsplit(rawToChar(r$headers), "\r\n")[[1]]
-    sub("^[Dd]ate: ", "", grep("^date:", lines, ignore.case = TRUE, value = TRUE))
+    sub(
+      "^[Dd]ate: ",
+      "",
+      grep("^date:", lines, ignore.case = TRUE, value = TRUE)
+    )
   }
 
   # User supplies Date: only that value is sent.
