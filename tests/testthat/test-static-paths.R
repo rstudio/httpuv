@@ -877,7 +877,6 @@ test_that("Paths with non-ASCII characters", {
   expect_identical(r$content, file_content)
 })
 
-
 test_that("A Date in staticPathOptions headers replaces the default one (#447)", {
   user_date <- "Thu, 01 Jan 2015 00:00:00 GMT"
   s <- startServer(
@@ -896,13 +895,7 @@ test_that("A Date in staticPathOptions headers replaces the default one (#447)",
   on.exit(s$stop())
 
   date_lines <- function(path) {
-    r <- fetch(local_url(path, s$getPort()), gzip = FALSE)
-    lines <- strsplit(rawToChar(r$headers), "\r\n")[[1]]
-    sub(
-      "^[Dd]ate: ",
-      "",
-      grep("^date:", lines, ignore.case = TRUE, value = TRUE)
-    )
+    header_values(local_url(path, s$getPort()), "Date", gzip = FALSE)
   }
 
   expect_identical(date_lines("/date/"), user_date)
