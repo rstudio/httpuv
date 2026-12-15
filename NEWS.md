@@ -8,7 +8,7 @@
 
 * Updated stale URLs in the documentation and comments (thanks to @vikram-rawat, #286, #444).
 
-* Fixed #256: A WebSocket that closes before its `onWSOpen` handler runs (for example, when a browser page is reloaded quickly) no longer gives the warning `object '...' not found`.
+* Fixed #256: A WebSocket that closes before its `onWSOpen` handler runs (for example, when a browser page is reloaded quickly) no longer gives the warning `object '...' not found`. (#451)
 
 # httpuv 1.6.17
 
