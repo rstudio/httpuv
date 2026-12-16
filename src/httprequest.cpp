@@ -34,19 +34,15 @@ bool HttpRequest::hasHeader(const std::string& name) const {
   return _headers.find(name) != _headers.end();
 }
 
-// Does a header field `name` exist and have a particular value? If ci is
-// true, do a case-insensitive comparison of the value (fields are always
-// case- insensitive.)
-bool HttpRequest::hasHeader(const std::string& name, const std::string& value, bool ci) const {
+// Does a header field `name` exist and have a particular value? Both the name
+// and the value are compared without regard to case, which suits token values
+// such as "Expect: 100-continue".
+bool HttpRequest::hasHeader(const std::string& name, const std::string& value) const {
   RequestHeaders::const_iterator item = _headers.find(name);
   if (item == _headers.end())
     return false;
 
-  if (ci) {
-    return strcasecmp(item->second.c_str(), value.c_str()) == 0;
-  } else {
-    return item->second == value;
-  }
+  return strcasecmp(item->second.c_str(), value.c_str()) == 0;
 }
 
 // Return the value of a specified header. If the specified header isn't
@@ -420,7 +416,7 @@ void HttpRequest::_on_headers_complete_complete(std::shared_ptr<HttpResponse> pR
     // If the request is Expect: Continue, and the app didn't say otherwise,
     // then give it what it wants. The value is case-insensitive (RFC 9110
     // section 10.1.1).
-    if (hasHeader("Expect", "100-continue", true)) {
+    if (hasHeader("Expect", "100-continue")) {
       pResponse = std::shared_ptr<HttpResponse>(
         new HttpResponse(shared_from_this(), 100, "Continue",
                          std::shared_ptr<DataSource>()),

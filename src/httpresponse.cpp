@@ -5,7 +5,6 @@
 #include "utils.h"
 #include "gzipdatasource.h"
 #include <uv.h>
-#include <cstdlib>
 
 
 void on_response_written(uv_write_t* handle, int status) {
@@ -30,11 +29,42 @@ static std::string trimWhitespace(const std::string& s) {
   return s.substr(start, end - start + 1);
 }
 
+// Read a qvalue (the weight in "gzip;q=0.5"). The grammar is
+//   qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] )
+// (RFC 9110 section 12.4.2). Return false if `s` doesn't match it. Otherwise
+// set `*isZero` to whether the weight is 0. This doesn't use strtod(), which
+// depends on the locale's decimal mark.
+static bool parseQvalue(const std::string& s, bool* isZero) {
+  if (s.empty() || (s[0] != '0' && s[0] != '1')) {
+    return false;
+  }
+  bool zero = (s[0] == '0');
+  if (s.size() > 1) {
+    if (s[1] != '.' || s.size() > 5) {
+      return false;
+    }
+    for (size_t i = 2; i < s.size(); i++) {
+      if (s[i] < '0' || s[i] > '9') {
+        return false;
+      }
+      if (s[0] == '1' && s[i] != '0') {
+        return false;
+      }
+      if (s[i] != '0') {
+        zero = false;
+      }
+    }
+  }
+  *isZero = zero;
+  return true;
+}
+
 // Return true if an Accept-Encoding value allows a gzip response. The value is
 // a comma-separated list of codings, each with optional parameters, for
 // example "deflate, gzip;q=0.5". Coding names are case-insensitive, "x-gzip"
-// means the same as "gzip", and "q=0" means "not acceptable". See RFC 9110
-// sections 8.4.1.3 and 12.5.3.
+// means the same as "gzip", and "q=0" means "not acceptable". A q that isn't
+// a valid qvalue is ignored. If gzip is listed more than once, the first entry
+// decides. See RFC 9110 sections 8.4.1.3, 12.4.2 and 12.5.3.
 static bool acceptsGzip(const std::string& acceptEncoding) {
   size_t pos = 0;
   while (pos <= acceptEncoding.size()) {
@@ -52,24 +82,21 @@ static bool acceptsGzip(const std::string& acceptEncoding) {
       continue;
     }
 
-    // Look for a q parameter. Without one, or if its number can't be read,
-    // the weight is 1.
-    double q = 1;
+    // Look for a q parameter. Without a valid one, the weight is 1.
+    bool isZero = false;
     while (semi != std::string::npos) {
       size_t next = item.find(';', semi + 1);
       std::string param = trimWhitespace(item.substr(semi + 1, next - semi - 1));
       if (param.size() >= 2 && (param[0] == 'q' || param[0] == 'Q') &&
           param[1] == '=') {
-        const char* start = param.c_str() + 2;
-        char* end;
-        double value = strtod(start, &end);
-        if (end != start) {
-          q = value;
+        bool zero;
+        if (parseQvalue(param.substr(2), &zero)) {
+          isZero = zero;
         }
       }
       semi = next;
     }
-    return q > 0;
+    return !isZero;
   }
   return false;
 }

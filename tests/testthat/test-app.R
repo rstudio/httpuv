@@ -227,9 +227,23 @@ test_that("Accept-Encoding is read as a list of codings with weights", {
   expect_false(accepts("gzip;level=1;q=0"))
   expect_true(accepts("gzip;q=0.5;level=1"))
 
-  # A q whose number can't be read is ignored, so the weight stays 1.
+  # A q that isn't a valid qvalue ("0" or "1" with up to 3 decimals) is
+  # ignored, so the weight stays 1.
   expect_true(accepts("gzip;q="))
   expect_true(accepts("gzip;q=abc"))
+  expect_true(accepts("gzip;q=nan"))
+  expect_true(accepts("gzip;q=-1"))
+  expect_true(accepts("gzip;q=0x0"))
+  expect_true(accepts("gzip;q=0.0000"))
+  expect_true(accepts("gzip;q=1.5"))
+  expect_true(accepts("gzip;q=1.000"))
+
+  # A comma always splits the list, so "q=0,5" is "q=0" then a coding "5".
+  expect_false(accepts("gzip;q=0,5"))
+
+  # If gzip is listed more than once, the first entry decides.
+  expect_false(accepts("gzip;q=0, x-gzip"))
+  expect_true(accepts("x-gzip, gzip;q=0"))
 
   # Only a whole coding name counts, not text that contains "gzip".
   expect_false(accepts("gzipped"))
@@ -282,4 +296,42 @@ test_that("Expect: 100-continue ignores letter case", {
 
   expect_identical(first_line("100-continue"), "HTTP/1.1 100 Continue")
   expect_identical(first_line("100-Continue"), "HTTP/1.1 100 Continue")
+  expect_identical(first_line("100-CONTINUE"), "HTTP/1.1 100 Continue")
+  # Other values get no 100 Continue, only the final response.
+  expect_identical(first_line("something-else"), "HTTP/1.1 200 OK")
+})
+
+test_that("Accept-Encoding weights don't depend on the decimal mark of the locale", {
+  old <- Sys.getlocale("LC_NUMERIC")
+  on.exit(suppressWarnings(Sys.setlocale("LC_NUMERIC", old)), add = TRUE)
+  set <- FALSE
+  for (loc in c("de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "German_Germany.1252")) {
+    if (nzchar(suppressWarnings(Sys.setlocale("LC_NUMERIC", loc)))) {
+      set <- TRUE
+      break
+    }
+  }
+  skip_if_not(set, "No locale with a comma decimal mark is available")
+
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(
+      call = function(req) {
+        list(status = 200L, headers = list(), body = "hello")
+      }
+    )
+  )
+  on.exit(s$stop(), add = TRUE)
+
+  enc <- header_values(
+    local_url("/", s$getPort()),
+    "Content-Encoding",
+    handle = curl::handle_setheaders(
+      curl::new_handle(),
+      "Accept-Encoding" = "gzip;q=0.5"
+    ),
+    gzip = FALSE
+  )
+  expect_identical(enc, "gzip")
 })
