@@ -56,7 +56,8 @@ public:
       pParent->_errored = true;
     }
 
-    if (handle.handle->write_queue_size == 0) {
+    // Use the parent's handle: handle.handle is not set if uv_write() failed.
+    if (pParent->_pHandle->write_queue_size == 0) {
       // Write queue is empty, so we're ready to check for
       // more data and send if it available.
       pParent->next();
@@ -178,12 +179,8 @@ void ExtendedWrite::next() {
   auto op_bufs = pWriteOp->bufs();
   int r = uv_write(&pWriteOp->handle, _pHandle, &op_bufs[0], op_bufs.size(), &writecb);
   if (r != 0) {
-    // libuv rejected the write (for example, the handle is closing), so
-    // writecb will never run. Undo this write and finish with an error.
-    _pDataSource->freeData(buf);
-    _activeWrites--;
-    delete pWriteOp;
-    _errored = true;
-    next();
+    // libuv rejected the write (for example, the handle is closing) and will
+    // never call writecb, so call it here with the error.
+    writecb(&pWriteOp->handle, r);
   }
 }
