@@ -10,9 +10,9 @@
 
 * `staticPathOptions(headers=)` headers that belong in a 304 (Not Modified) response, such as `Cache-Control` and `ETag`, are now kept on 304 responses no matter the letter case of their names. Before, `cache-control` was sent on 200 responses but dropped on 304 responses (#456).
 
-* `Accept-Encoding` request headers are now read more closely when choosing gzip: coding names ignore letter case (`GZIP`), and `gzip;q=0` now means no gzip instead of gzip.
+* `Accept-Encoding` request headers are now read more closely when choosing gzip: coding names ignore letter case (`GZIP`), and `gzip;q=0` now means no gzip instead of gzip (#458).
 
-* An `Expect: 100-continue` request header now gets a `100 Continue` reply no matter the letter case of its value (for example, `100-Continue`).
+* An `Expect: 100-continue` request header now gets a `100 Continue` reply no matter the letter case of its value (for example, `100-Continue`) (#458).
 
 * Fixed #130: An error or interrupt (Ctrl-C) in a WebSocket `onClose()` handler no longer escapes as `c++ exception (unknown reason)`. An error in one `onClose()` handler is now printed and the other `onClose()` handlers still run.
 
