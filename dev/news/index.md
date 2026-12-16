@@ -16,6 +16,12 @@
   warning with newer GCC and glibc
   ([\#454](https://github.com/rstudio/httpuv/issues/454)).
 
+- Fixed [\#130](https://github.com/rstudio/httpuv/issues/130): An error
+  or interrupt (Ctrl-C) in a WebSocket `onClose()` handler no longer
+  escapes as `c++ exception (unknown reason)`. An error in one
+  `onClose()` handler is now printed and the other `onClose()` handlers
+  still run.
+
 - Updated stale URLs in the documentation and comments (thanks to
   [@vikram-rawat](https://github.com/vikram-rawat),
   [\#286](https://github.com/rstudio/httpuv/issues/286),
