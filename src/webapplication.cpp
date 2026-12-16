@@ -240,15 +240,9 @@ std::shared_ptr<HttpResponse> listToResponse(
   );
   CharacterVector headerNames = responseHeaders.names();
   for (R_len_t i = 0; i < responseHeaders.size(); i++) {
-    std::string name((char*)headerNames[i], headerNames[i].size());
-    std::string value = Rcpp::as<std::string>(responseHeaders[i]);
-    // HttpResponse adds a default Date header. Date must appear only once
-    // (RFC 9110 section 6.6.1), so a user-supplied Date replaces the default.
-    if (strcasecmp(name.c_str(), "Date") == 0) {
-      pResp->setHeader(name, value);
-    } else {
-      pResp->addHeader(name, value);
-    }
+    pResp->addHeader(
+      std::string((char*)headerNames[i], headerNames[i].size()),
+      Rcpp::as<std::string>(responseHeaders[i]));
   }
 
   return pResp;
@@ -438,7 +432,19 @@ void RWebApplication::onWSMessage(std::shared_ptr<WebSocketConnection> pConn,
 
 void RWebApplication::onWSClose(std::shared_ptr<WebSocketConnection> pConn) {
   ASSERT_MAIN_THREAD()
-  _onWSClose(externalize_shared_ptr(pConn));
+  // The R onWSClose function runs each close handler in try(), but try() does
+  // not catch an interrupt (Ctrl-C). Rcpp turns the interrupt into a C++
+  // exception. Catch it here, as the other callbacks do, so it doesn't escape
+  // into later's event loop and show up as "c++ exception (unknown reason)".
+  // The connection is already closed, so there's nothing else to do. Close
+  // handlers after the interrupted one do not run, and the interrupt is
+  // dropped.
+  // https://github.com/rstudio/httpuv/issues/130
+  try {
+    _onWSClose(externalize_shared_ptr(pConn));
+  } catch (...) {
+    debug_log("Exception occurred in _onWSClose", LOG_INFO);
+  }
 }
 
 
@@ -612,10 +618,6 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
           respHeaders.push_back(*it);
         }
 
-      } else if (strcasecmp(it->first.c_str(), "Date") == 0) {
-        // A user-supplied Date replaces the default one, so that Date
-        // appears only once (RFC 9110 section 6.6.1).
-        pResponse->setHeader(it->first, it->second);
       } else {
         // For a normal 200 response, add all headers.
         respHeaders.push_back(*it);

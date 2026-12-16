@@ -65,6 +65,7 @@ void HttpResponse::writeResponse() {
   std::ostringstream response(std::ios_base::binary);
   response << "HTTP/1.1 " << _statusCode << " " << _status << "\r\n";
   bool contentEncoding = false;
+  bool hasDate = false;
   std::string contentLength;
   for (ResponseHeaders::const_iterator it = _headers.begin();
      it != _headers.end();
@@ -75,8 +76,16 @@ void HttpResponse::writeResponse() {
       response << it->first << ": " << it->second << "\r\n";
       if (strcasecmp(it->first.c_str(), "Content-Encoding") == 0) {
         contentEncoding = true;
+      } else if (strcasecmp(it->first.c_str(), "Date") == 0) {
+        hasDate = true;
       }
     }
+  }
+
+  // Every response gets a Date header, unless one was already supplied. Date
+  // must appear only once (RFC 9110 section 6.6.1).
+  if (!hasDate) {
+    response << "Date: " << http_date_string(time(NULL)) << "\r\n";
   }
 
   // Determine if gzip compression should be used
