@@ -5,6 +5,7 @@
 #include "utils.h"
 #include "gzipdatasource.h"
 #include <uv.h>
+#include <cstdlib>
 
 
 void on_response_written(uv_write_t* handle, int status) {
@@ -18,6 +19,54 @@ void on_response_written(uv_write_t* handle, int status) {
   pResponse->onResponseWritten(status);
 }
 
+
+// Remove spaces and tabs from both ends of a string.
+static std::string trimWhitespace(const std::string& s) {
+  size_t start = s.find_first_not_of(" \t");
+  if (start == std::string::npos) {
+    return "";
+  }
+  size_t end = s.find_last_not_of(" \t");
+  return s.substr(start, end - start + 1);
+}
+
+// Return true if an Accept-Encoding value allows a gzip response. The value is
+// a comma-separated list of codings, each with optional parameters, for
+// example "deflate, gzip;q=0.5". Coding names are case-insensitive, "x-gzip"
+// means the same as "gzip", and "q=0" means "not acceptable". See RFC 9110
+// sections 8.4.1.3 and 12.5.3.
+static bool acceptsGzip(const std::string& acceptEncoding) {
+  size_t pos = 0;
+  while (pos <= acceptEncoding.size()) {
+    size_t comma = acceptEncoding.find(',', pos);
+    if (comma == std::string::npos) {
+      comma = acceptEncoding.size();
+    }
+    std::string item = acceptEncoding.substr(pos, comma - pos);
+    pos = comma + 1;
+
+    size_t semi = item.find(';');
+    std::string coding = trimWhitespace(item.substr(0, semi));
+    if (strcasecmp(coding.c_str(), "gzip") != 0 &&
+        strcasecmp(coding.c_str(), "x-gzip") != 0) {
+      continue;
+    }
+
+    // Look for a q parameter. Without one, the weight is 1.
+    double q = 1;
+    while (semi != std::string::npos) {
+      size_t next = item.find(';', semi + 1);
+      std::string param = trimWhitespace(item.substr(semi + 1, next - semi - 1));
+      if (param.size() >= 2 && (param[0] == 'q' || param[0] == 'Q') &&
+          param[1] == '=') {
+        q = strtod(param.c_str() + 2, NULL);
+      }
+      semi = next;
+    }
+    return q > 0;
+  }
+  return false;
+}
 
 ResponseHeaders& HttpResponse::headers() {
   return _headers;
@@ -96,16 +145,10 @@ void HttpResponse::writeResponse() {
   } else if (_statusCode == 101 || _pBody == nullptr) {
     gzip = false;
   } else {
-    RequestHeaders h = _pRequest->headers();
+    const RequestHeaders& h = _pRequest->headers();
     auto acceptEncoding = h.find("Accept-Encoding");
     if (acceptEncoding != h.end()) {
-      std::string enc = acceptEncoding->second;
-      if (enc.find("gzip") != std::string::npos) {
-        gzip = true;
-      } else {
-        // There was an "Accept-Encoding", but it didn't include gzip
-        gzip = false;
-      }
+      gzip = acceptsGzip(acceptEncoding->second);
     } else {
       // No "Accept-Encoding" header
       gzip = false;

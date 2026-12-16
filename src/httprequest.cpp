@@ -418,8 +418,9 @@ void HttpRequest::_on_headers_complete_complete(std::shared_ptr<HttpResponse> pR
   }
   else {
     // If the request is Expect: Continue, and the app didn't say otherwise,
-    // then give it what it wants
-    if (hasHeader("Expect", "100-continue")) {
+    // then give it what it wants. The value is case-insensitive (RFC 9110
+    // section 10.1.1).
+    if (hasHeader("Expect", "100-continue", true)) {
       pResponse = std::shared_ptr<HttpResponse>(
         new HttpResponse(shared_from_this(), 100, "Continue",
                          std::shared_ptr<DataSource>()),

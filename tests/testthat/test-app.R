@@ -172,3 +172,70 @@ test_that("A user-supplied Date header replaces the default one (#447)", {
   # User does not supply Date: one default Date is sent.
   expect_length(date_lines("/"), 1)
 })
+
+test_that("Accept-Encoding coding names ignore case and honor q=0", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(
+      call = function(req) {
+        list(status = 200L, headers = list(), body = "hello")
+      }
+    )
+  )
+  on.exit(s$stop())
+
+  content_encoding <- function(accept_encoding) {
+    header_values(
+      local_url("/", s$getPort()),
+      "Content-Encoding",
+      handle = curl::handle_setheaders(
+        curl::new_handle(),
+        "Accept-Encoding" = accept_encoding
+      ),
+      gzip = FALSE
+    )
+  }
+
+  expect_identical(content_encoding("gzip"), "gzip")
+  expect_identical(content_encoding("deflate, gzip;q=0.5"), "gzip")
+  expect_identical(content_encoding("x-gzip"), "gzip")
+  # Coding names are case-insensitive.
+  expect_identical(content_encoding("GZIP"), "gzip")
+  # q=0 means gzip is not acceptable.
+  expect_length(content_encoding("gzip;q=0"), 0)
+  expect_length(content_encoding("gzip; q=0.000, deflate"), 0)
+  expect_length(content_encoding("deflate"), 0)
+})
+
+test_that("Expect: 100-continue ignores letter case", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(
+      call = function(req) {
+        list(status = 200L, headers = list(), body = "")
+      }
+    )
+  )
+  on.exit(s$stop())
+
+  first_line <- function(expect) {
+    res <- http_request_con(
+      c(
+        "POST / HTTP/1.1",
+        "Host: 127.0.0.1",
+        "Content-Length: 4",
+        paste0("Expect: ", expect),
+        "",
+        "body"
+      ),
+      "127.0.0.1",
+      s$getPort()
+    )
+    res[1]
+  }
+
+  expect_identical(first_line("100-continue"), "HTTP/1.1 100 Continue")
+  expect_identical(first_line("100-Continue"), "HTTP/1.1 100 Continue")
+})
