@@ -57,6 +57,7 @@ public:
     if (status != 0) {
       // The body was cut short, so the client can't find where the next
       // response starts. Close the connection when the response is released.
+      // The headers were already sent, so only the close flag matters here.
       _pParent->closeAfterWritten();
     }
     delete this;

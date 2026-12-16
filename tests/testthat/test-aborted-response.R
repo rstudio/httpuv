@@ -226,7 +226,9 @@ test_that("keep-alive connection is closed when reading the body fails mid-trans
   expect_gt(received, 0)
 
   # Find the server's descriptor for the file (the only open file of this
-  # size) and close it, so the server's next read of the file fails.
+  # size) and close it, so the server's next read of the file fails (httpuv
+  # prints "Error reading: 9"). The server then closes the same number again,
+  # so nothing may open a file or socket until the read has failed.
   fd_paths <- list.files("/dev/fd", full.names = TRUE)
   info <- file.info(fd_paths)
   file_fd <- basename(fd_paths[which(!info$isdir & info$size == size)])
