@@ -190,8 +190,11 @@ test_that("keep-alive connection is closed when reading the body fails mid-trans
   skip_on_cran()
   skip_on_os("windows")
 
+  # An odd size that no other test uses, so the file's descriptor can be found
+  # by size below.
+  size <- 30e6 + 4321
   f <- tempfile("body-")
-  writeBin(raw(30e6), f)
+  writeBin(raw(size), f)
   on.exit(unlink(f), add = TRUE)
 
   port <- randomPort()
@@ -222,12 +225,15 @@ test_that("keep-alive connection is closed when reading the body fails mid-trans
   }
   expect_gt(received, 0)
 
-  # Find the server's descriptor for the file (the only open 30 MB file) and
-  # close it, so the server's next read of the file fails.
+  # Find the server's descriptor for the file (the only open file of this
+  # size) and close it, so the server's next read of the file fails.
   fd_paths <- list.files("/dev/fd", full.names = TRUE)
   info <- file.info(fd_paths)
-  file_fd <- basename(fd_paths[which(!info$isdir & info$size == 30e6)])
+  file_fd <- basename(fd_paths[which(!info$isdir & info$size == size)])
   expect_length(file_fd, 1)
+  if (length(file_fd) != 1) {
+    return()
+  }
   parallel:::closeFD(as.integer(file_fd))
 
   # The body is now cut short, so the server must close the connection; the
