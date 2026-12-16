@@ -2,7 +2,7 @@
 
 * The httpuv package is now licensed under the MIT License. (#418)
 
-* Fixed #448: When a keep-alive client disconnects while a response body is still being sent, the response is now released. Before, its body stayed in memory, and an owned file stayed open (and, on Windows, on disk) until R exited (thanks to @lab1702).
+* Fixed #448: When a keep-alive client disconnects while a response body is still being sent, the response is now released. Before, its body stayed in memory, and an owned file stayed open (and, on Windows, on disk) until R exited (thanks to @lab1702, #460).
 
 * Fixed #439: Multiple `Cookie` request headers are now combined with `"; "` instead of `","`, as required by RFC 6265 (thanks to @andyquinterom, #440).
 
