@@ -61,15 +61,16 @@ test_that("an error in a WebSocket onClose handler doesn't escape, and other han
 
 test_that("an interrupt in a WebSocket onClose handler doesn't escape", {
   skip_on_cran()
+  skip_if_not_installed("rlang")
   close_ran <- FALSE
   # Set so the last check reports a clear failure if an error escapes.
   result <- NULL
 
-  # Pressing Ctrl-C while a handler runs signals an interrupt condition, and R
-  # then jumps out of the handler. Here, the outer tryCatch() makes R jump out
-  # of the handler the same way. Rcpp turns that jump into a C++ exception.
+  # rlang::interrupt() raises an interrupt the same way Ctrl-C does, and R
+  # jumps out of the handler. Rcpp turns that jump into a C++ exception.
   # Before the fix, later reported that exception as an R error:
-  # "c++ exception (unknown reason)".
+  # "c++ exception (unknown reason)". The outer tryCatch() stops an escaped
+  # interrupt from ending the test run.
   expect_no_error(
     result <- tryCatch(
       {
@@ -77,10 +78,7 @@ test_that("an interrupt in a WebSocket onClose handler doesn't escape", {
           list(
             function() {
               close_ran <<- TRUE
-              signalCondition(structure(
-                class = c("interrupt", "condition"),
-                list()
-              ))
+              rlang::interrupt()
             }
           ),
           done = function() close_ran
