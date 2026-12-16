@@ -52,14 +52,20 @@ static bool acceptsGzip(const std::string& acceptEncoding) {
       continue;
     }
 
-    // Look for a q parameter. Without one, the weight is 1.
+    // Look for a q parameter. Without one, or if its number can't be read,
+    // the weight is 1.
     double q = 1;
     while (semi != std::string::npos) {
       size_t next = item.find(';', semi + 1);
       std::string param = trimWhitespace(item.substr(semi + 1, next - semi - 1));
       if (param.size() >= 2 && (param[0] == 'q' || param[0] == 'Q') &&
           param[1] == '=') {
-        q = strtod(param.c_str() + 2, NULL);
+        const char* start = param.c_str() + 2;
+        char* end;
+        double value = strtod(start, &end);
+        if (end != start) {
+          q = value;
+        }
       }
       semi = next;
     }

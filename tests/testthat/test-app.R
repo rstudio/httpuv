@@ -173,7 +173,7 @@ test_that("A user-supplied Date header replaces the default one (#447)", {
   expect_length(date_lines("/"), 1)
 })
 
-test_that("Accept-Encoding coding names ignore case and honor q=0", {
+test_that("Accept-Encoding is read as a list of codings with weights", {
   s <- startServer(
     "127.0.0.1",
     randomPort(),
@@ -185,27 +185,71 @@ test_that("Accept-Encoding coding names ignore case and honor q=0", {
   )
   on.exit(s$stop())
 
-  content_encoding <- function(accept_encoding) {
-    header_values(
+  # Send the request with these raw header lines, and return TRUE if the
+  # response was gzipped.
+  gzipped <- function(header_lines) {
+    h <- curl::new_handle()
+    curl::handle_setopt(h, httpheader = header_lines)
+    enc <- header_values(
       local_url("/", s$getPort()),
       "Content-Encoding",
-      handle = curl::handle_setheaders(
-        curl::new_handle(),
-        "Accept-Encoding" = accept_encoding
-      ),
+      handle = h,
       gzip = FALSE
     )
+    identical(enc, "gzip")
   }
+  accepts <- function(value) gzipped(paste0("Accept-Encoding: ", value))
 
-  expect_identical(content_encoding("gzip"), "gzip")
-  expect_identical(content_encoding("deflate, gzip;q=0.5"), "gzip")
-  expect_identical(content_encoding("x-gzip"), "gzip")
-  # Coding names are case-insensitive.
-  expect_identical(content_encoding("GZIP"), "gzip")
-  # q=0 means gzip is not acceptable.
-  expect_length(content_encoding("gzip;q=0"), 0)
-  expect_length(content_encoding("gzip; q=0.000, deflate"), 0)
-  expect_length(content_encoding("deflate"), 0)
+  # Plain gzip, in a list, and the x-gzip alias.
+  expect_true(accepts("gzip"))
+  expect_true(accepts("deflate, gzip"))
+  expect_true(accepts("gzip,deflate"))
+  expect_true(accepts("x-gzip"))
+
+  # Coding names ignore letter case.
+  expect_true(accepts("GZIP"))
+  expect_true(accepts("deflate, Gzip"))
+
+  # Spaces and tabs around codings and parameters are ignored.
+  expect_true(accepts("deflate ,\t gzip ; q=0.5 "))
+
+  # A weight above 0 allows gzip; a weight of 0 means "not acceptable".
+  expect_true(accepts("gzip;q=0.5"))
+  expect_true(accepts("gzip;q=1"))
+  expect_true(accepts("gzip;q=0.001"))
+  expect_false(accepts("gzip;q=0"))
+  expect_false(accepts("gzip;Q=0"))
+  expect_false(accepts("gzip;q=0.000"))
+  expect_false(accepts("gzip; q=0, deflate"))
+  expect_false(accepts("deflate, x-gzip;q=0"))
+
+  # Other parameters before or after q are skipped.
+  expect_false(accepts("gzip;level=1;q=0"))
+  expect_true(accepts("gzip;q=0.5;level=1"))
+
+  # A q whose number can't be read is ignored, so the weight stays 1.
+  expect_true(accepts("gzip;q="))
+  expect_true(accepts("gzip;q=abc"))
+
+  # Only a whole coding name counts, not text that contains "gzip".
+  expect_false(accepts("gzipped"))
+  expect_false(accepts("deflate"))
+  expect_false(accepts("identity"))
+
+  # "*" (any coding) is not treated as gzip, the same as before.
+  expect_false(accepts("*"))
+
+  # Empty and missing values.
+  # (curl drops a header written as "Name: "; "Name;" sends it empty.)
+  expect_false(gzipped("Accept-Encoding;"))
+  expect_false(accepts(","))
+  expect_false(gzipped(character(0)))
+
+  # Repeated Accept-Encoding lines are joined into one list.
+  expect_true(gzipped(c("Accept-Encoding: deflate", "Accept-Encoding: gzip")))
+  expect_false(
+    gzipped(c("Accept-Encoding: deflate", "Accept-Encoding: gzip;q=0"))
+  )
 })
 
 test_that("Expect: 100-continue ignores letter case", {
