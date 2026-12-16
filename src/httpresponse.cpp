@@ -82,7 +82,8 @@ static bool acceptsGzip(const std::string& acceptEncoding) {
       continue;
     }
 
-    // Look for a q parameter. Without a valid one, the weight is 1.
+    // Look for a q parameter. Without a valid one, the weight is 1. Only the
+    // first q counts, the same as only the first gzip entry counts.
     bool isZero = false;
     while (semi != std::string::npos) {
       size_t next = item.find(';', semi + 1);
@@ -93,6 +94,7 @@ static bool acceptsGzip(const std::string& acceptEncoding) {
         if (parseQvalue(param.substr(2), &zero)) {
           isZero = zero;
         }
+        break;
       }
       semi = next;
     }

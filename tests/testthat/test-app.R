@@ -237,6 +237,14 @@ test_that("Accept-Encoding is read as a list of codings with weights", {
   expect_true(accepts("gzip;q=0.0000"))
   expect_true(accepts("gzip;q=1.5"))
   expect_true(accepts("gzip;q=1.000"))
+  # "0." and "1." are valid qvalues.
+  expect_false(accepts("gzip;q=0."))
+  expect_true(accepts("gzip;q=1."))
+
+  # Only the first q on an entry counts.
+  expect_false(accepts("gzip;q=0;q=1"))
+  expect_true(accepts("gzip;q=1;q=0"))
+  expect_true(accepts("gzip;q=abc;q=0"))
 
   # A comma always splits the list, so "q=0,5" is "q=0" then a coding "5".
   expect_false(accepts("gzip;q=0,5"))
