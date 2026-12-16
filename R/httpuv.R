@@ -530,7 +530,8 @@ WebSocket <- R6Class(
 #'   \item{`headers`}{A named list of HTTP headers and their values, as
 #'     strings. This can also be missing, an empty list, or `NULL`, in which
 #'     case no headers (other than the `Date` and `Content-Length`
-#'     headers, as required) will be added.}
+#'     headers, as required) will be added. A `Date` header supplied here
+#'     replaces the default one.}
 #'
 #'   \item{`body`}{A string (or `raw` vector) to be sent as the body
 #'     of the HTTP response. This can also be omitted or set to `NULL` to

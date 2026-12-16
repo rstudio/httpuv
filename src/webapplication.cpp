@@ -611,9 +611,11 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
       if (status_code == 304) {
         // For a 304 response, only a few headers should be added. See
         // https://tools.ietf.org/html/rfc7232#section-4.1
-        // (Date is automatically added in the HttpResponse.)
+        // A user-supplied Date is kept, so a 304 sends the same Date as a 200
+        // would; otherwise HttpResponse adds the default Date.
         if (it->first == "Cache-Control" || it->first == "Content-Location" ||
-            it->first == "ETag" || it->first == "Expires" || it->first == "Vary")
+            it->first == "ETag" || it->first == "Expires" || it->first == "Vary" ||
+            strcasecmp(it->first.c_str(), "Date") == 0)
         {
           respHeaders.push_back(*it);
         }

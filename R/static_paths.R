@@ -134,7 +134,7 @@ format.staticPath <- function(x, ...) {
 #'   text/html; charset=utf-8`. If `""` is used, then no `charset`
 #'   will be added in the Content-Type header.
 #' @param headers Additional headers and values that will be included in the
-#'   response.
+#'   response. A `Date` header supplied here replaces the default one.
 #' @param validation An optional validation pattern. Presently, the only type of
 #'   validation supported is an exact string match of a header. For example, if
 #'   `validation` is `'"abc" = "xyz"'`, then HTTP requests must have a

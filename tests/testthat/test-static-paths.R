@@ -876,3 +876,43 @@ test_that("Paths with non-ASCII characters", {
   expect_identical(r$status_code, 200L)
   expect_identical(r$content, file_content)
 })
+
+test_that("A Date in staticPathOptions headers replaces the default one (#447)", {
+  user_date <- "Thu, 01 Jan 2015 00:00:00 GMT"
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(
+      staticPaths = list(
+        "/date" = staticPath(
+          test_path("apps/content"),
+          headers = list(Date = user_date)
+        ),
+        "/" = test_path("apps/content")
+      )
+    )
+  )
+  on.exit(s$stop())
+
+  date_lines <- function(path) {
+    header_values(local_url(path, s$getPort()), "Date", gzip = FALSE)
+  }
+
+  expect_identical(date_lines("/date/"), user_date)
+  expect_length(date_lines("/"), 1)
+
+  # A 304 sends the same Date as a 200 would.
+  not_modified <- function(path) {
+    header_values(
+      local_url(path, s$getPort()),
+      "Date",
+      handle = handle_setheaders(
+        new_handle(),
+        "If-Modified-Since" = "Mon, 01 Jan 2038 12:00:00 GMT"
+      ),
+      gzip = FALSE
+    )
+  }
+  expect_identical(not_modified("/date/"), user_date)
+  expect_length(not_modified("/"), 1)
+})

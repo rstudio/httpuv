@@ -40,7 +40,7 @@ provided for \code{charset} in the Content-Type header. For example, with
 the default value, \code{"utf-8"}, the header is \verb{Content-Type: text/html; charset=utf-8}. If \code{""} is used, then no \code{charset}
 will be added in the Content-Type header.}
     \item{\code{headers}}{Additional headers and values that will be included in the
-response.}
+response. A \code{Date} header supplied here replaces the default one.}
     \item{\code{validation}}{An optional validation pattern. Presently, the only type of
 validation supported is an exact string match of a header. For example, if
 \code{validation} is \code{'"abc" = "xyz"'}, then HTTP requests must have a

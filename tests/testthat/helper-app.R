@@ -117,6 +117,20 @@ local_url <- function(path, port) {
   paste0("http://127.0.0.1:", port, path)
 }
 
+# Fetch `url` and return the values of every response header named `name`
+# (case-insensitive). `...` is passed to fetch().
+header_values <- function(url, name, ...) {
+  r <- fetch(url, ...)
+  lines <- strsplit(rawToChar(r$headers), "\r\n")[[1]]
+  pattern <- paste0("^", name, ":[ \t]*")
+  sub(
+    pattern,
+    "",
+    grep(pattern, lines, ignore.case = TRUE, value = TRUE),
+    ignore.case = TRUE
+  )
+}
+
 parse_http_date <- function(x) {
   strptime(x, format = "%a, %d %b %Y %H:%M:%S GMT", tz = "GMT")
 }

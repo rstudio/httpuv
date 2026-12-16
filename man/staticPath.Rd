@@ -35,7 +35,7 @@ the default value, \code{"utf-8"}, the header is \verb{Content-Type: text/html; 
 will be added in the Content-Type header.}
 
 \item{headers}{Additional headers and values that will be included in the
-response.}
+response. A \code{Date} header supplied here replaces the default one.}
 
 \item{validation}{An optional validation pattern. Presently, the only type of
 validation supported is an exact string match of a header. For example, if

@@ -32,7 +32,6 @@ public:
       _closeAfterWritten(false),
       _chunked(false)
   {
-    _headers.push_back(std::make_pair("Date", http_date_string(time(NULL))));
   }
 
   ~HttpResponse();

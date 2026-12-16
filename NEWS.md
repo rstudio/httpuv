@@ -6,6 +6,8 @@
 
 * Fixed #453: The bundled libuv no longer gives a "discards 'const' qualifier" compiler warning with newer GCC and glibc (#454).
 
+* Fixed #447: A `Date` header supplied by an app response or by `staticPathOptions(headers=)` now replaces httpuv's default `Date` header, instead of being sent as a second `Date` header (thanks to @JElchison, #452).
+
 * Fixed #130: An error or interrupt (Ctrl-C) in a WebSocket `onClose()` handler no longer escapes as `c++ exception (unknown reason)`. An error in one `onClose()` handler is now printed and the other `onClose()` handlers still run.
 
 * Updated stale URLs in the documentation and comments (thanks to @vikram-rawat, #286, #444).
