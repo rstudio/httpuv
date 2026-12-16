@@ -16,6 +16,29 @@
   warning with newer GCC and glibc
   ([\#454](https://github.com/rstudio/httpuv/issues/454)).
 
+- Fixed [\#447](https://github.com/rstudio/httpuv/issues/447): A `Date`
+  header supplied by an app response or by `staticPathOptions(headers=)`
+  now replaces httpuv’s default `Date` header, instead of being sent as
+  a second `Date` header (thanks to
+  [@JElchison](https://github.com/JElchison),
+  [\#452](https://github.com/rstudio/httpuv/issues/452)).
+
+- `staticPathOptions(headers=)` headers that belong in a 304 (Not
+  Modified) response, such as `Cache-Control` and `ETag`, are now kept
+  on 304 responses no matter the letter case of their names. Before,
+  `cache-control` was sent on 200 responses but dropped on 304 responses
+  ([\#456](https://github.com/rstudio/httpuv/issues/456)).
+
+- `Accept-Encoding` request headers are now read more closely when
+  choosing gzip: coding names ignore letter case (`GZIP`), and
+  `gzip;q=0` now means no gzip instead of gzip
+  ([\#458](https://github.com/rstudio/httpuv/issues/458)).
+
+- An `Expect: 100-continue` request header now gets a `100 Continue`
+  reply no matter the letter case of its value (for example,
+  `100-Continue`)
+  ([\#458](https://github.com/rstudio/httpuv/issues/458)).
+
 - Fixed [\#130](https://github.com/rstudio/httpuv/issues/130): An error
   or interrupt (Ctrl-C) in a WebSocket `onClose()` handler no longer
   escapes as `c++ exception (unknown reason)`. An error in one

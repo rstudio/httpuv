@@ -158,7 +158,7 @@ client:
   A named list of HTTP headers and their values, as strings. This can
   also be missing, an empty list, or `NULL`, in which case no headers
   (other than the `Date` and `Content-Length` headers, as required) will
-  be added.
+  be added. A `Date` header supplied here replaces the default one.
 
 - `body`:
 

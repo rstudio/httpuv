@@ -41,7 +41,8 @@ staticPathOptions(
 
 - headers:
 
-  Additional headers and values that will be included in the response.
+  Additional headers and values that will be included in the response. A
+  `Date` header supplied here replaces the default one.
 
 - validation:
 

@@ -69,7 +69,7 @@ runStaticServer(
   `headers`
 
   :   Additional headers and values that will be included in the
-      response.
+      response. A `Date` header supplied here replaces the default one.
 
   `validation`
 
