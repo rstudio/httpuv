@@ -30,11 +30,16 @@ abort_download <- function(port, path, min_bytes = 1e6) {
     received <- received + length(readBin(con, "raw", 65536))
   }
   close(con)
-  # Let the background thread see the disconnect and clean up.
-  for (i in 1:50) {
+  received
+}
+
+# Run the event loop until `done()` is TRUE or `timeout` seconds pass, so the
+# background thread has time to see the disconnect and clean up.
+wait_for <- function(done, timeout = 5) {
+  start <- Sys.time()
+  while (!done() && Sys.time() - start < timeout) {
     later::run_now(0.01)
   }
-  received
 }
 
 test_that("owned file body is released when a keep-alive client disconnects mid-transfer", {
@@ -71,9 +76,11 @@ test_that("owned file body is released when a keep-alive client disconnects mid-
 
   if (.Platform$OS.type == "unix") {
     # Owned files are unlinked when opened, so check for leaked descriptors.
+    wait_for(function() open_fd_count() == fds_before)
     expect_equal(open_fd_count(), fds_before)
   } else {
     # On Windows, owned files are deleted when their handle is closed.
+    wait_for(function() !any(file.exists(files)))
     expect_false(any(file.exists(files)))
   }
 })
