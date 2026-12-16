@@ -11,9 +11,8 @@ open_fd_count <- function() {
   length(list.files("/dev/fd"))
 }
 
-# Send a keep-alive GET, read part of the body, then disconnect.
-abort_download <- function(port, path, min_bytes = 1e6) {
-  con <- socketConnection("127.0.0.1", port, open = "r+b", blocking = FALSE)
+# Send a keep-alive GET on an open connection.
+send_get <- function(con, port, path) {
   writeLines(
     c(
       paste("GET", path, "HTTP/1.1"),
@@ -23,6 +22,12 @@ abort_download <- function(port, path, min_bytes = 1e6) {
     con,
     sep = "\r\n"
   )
+}
+
+# Send a keep-alive GET, read part of the body, then disconnect.
+abort_download <- function(port, path, min_bytes = 1e6) {
+  con <- socketConnection("127.0.0.1", port, open = "r+b", blocking = FALSE)
+  send_get(con, port, path)
   received <- 0
   start <- Sys.time()
   while (received < min_bytes && Sys.time() - start < 10) {
@@ -84,19 +89,6 @@ test_that("owned file body is released when a keep-alive client disconnects mid-
     expect_false(any(file.exists(files)))
   }
 })
-
-# Send a keep-alive GET on an open connection.
-send_get <- function(con, port, path) {
-  writeLines(
-    c(
-      paste("GET", path, "HTTP/1.1"),
-      paste0("Host: 127.0.0.1:", port),
-      ""
-    ),
-    con,
-    sep = "\r\n"
-  )
-}
 
 # Read until the received bytes end with `end`, or `timeout` seconds pass.
 read_until <- function(con, end, timeout = 5) {
