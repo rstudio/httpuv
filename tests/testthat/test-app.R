@@ -313,7 +313,12 @@ test_that("Accept-Encoding weights don't depend on the decimal mark of the local
   old <- Sys.getlocale("LC_NUMERIC")
   on.exit(suppressWarnings(Sys.setlocale("LC_NUMERIC", old)), add = TRUE)
   set <- FALSE
-  for (loc in c("de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "German_Germany.1252")) {
+  for (loc in c(
+    "de_DE.UTF-8",
+    "de_DE.utf8",
+    "fr_FR.UTF-8",
+    "German_Germany.1252"
+  )) {
     if (nzchar(suppressWarnings(Sys.setlocale("LC_NUMERIC", loc)))) {
       set <- TRUE
       break
