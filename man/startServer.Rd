@@ -121,7 +121,8 @@ following, which are converted to an HTTP response and sent to the client:
 \item{\code{headers}}{A named list of HTTP headers and their values, as
 strings. This can also be missing, an empty list, or \code{NULL}, in which
 case no headers (other than the \code{Date} and \code{Content-Length}
-headers, as required) will be added.}
+headers, as required) will be added. A \code{Date} header supplied here
+replaces the default one.}
 
 \item{\code{body}}{A string (or \code{raw} vector) to be sent as the body
 of the HTTP response. This can also be omitted or set to \code{NULL} to
