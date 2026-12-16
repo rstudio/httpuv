@@ -19,6 +19,90 @@ void on_response_written(uv_write_t* handle, int status) {
 }
 
 
+// Remove spaces and tabs from both ends of a string.
+static std::string trimWhitespace(const std::string& s) {
+  size_t start = s.find_first_not_of(" \t");
+  if (start == std::string::npos) {
+    return "";
+  }
+  size_t end = s.find_last_not_of(" \t");
+  return s.substr(start, end - start + 1);
+}
+
+// Read a qvalue (the weight in "gzip;q=0.5"). The grammar is
+//   qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] )
+// (RFC 9110 section 12.4.2). Return false if `s` doesn't match it. Otherwise
+// set `*isZero` to whether the weight is 0. This doesn't use strtod(), which
+// depends on the locale's decimal mark.
+static bool parseQvalue(const std::string& s, bool* isZero) {
+  if (s.empty() || (s[0] != '0' && s[0] != '1')) {
+    return false;
+  }
+  bool zero = (s[0] == '0');
+  if (s.size() > 1) {
+    if (s[1] != '.' || s.size() > 5) {
+      return false;
+    }
+    for (size_t i = 2; i < s.size(); i++) {
+      if (s[i] < '0' || s[i] > '9') {
+        return false;
+      }
+      if (s[0] == '1' && s[i] != '0') {
+        return false;
+      }
+      if (s[i] != '0') {
+        zero = false;
+      }
+    }
+  }
+  *isZero = zero;
+  return true;
+}
+
+// Return true if an Accept-Encoding value allows a gzip response. The value is
+// a comma-separated list of codings, each with optional parameters, for
+// example "deflate, gzip;q=0.5". Coding names are case-insensitive, "x-gzip"
+// means the same as "gzip", and "q=0" means "not acceptable". A q that isn't
+// a valid qvalue is ignored. If gzip is listed more than once, the first entry
+// decides. See RFC 9110 sections 8.4.1.3, 12.4.2 and 12.5.3.
+static bool acceptsGzip(const std::string& acceptEncoding) {
+  size_t pos = 0;
+  while (pos <= acceptEncoding.size()) {
+    size_t comma = acceptEncoding.find(',', pos);
+    if (comma == std::string::npos) {
+      comma = acceptEncoding.size();
+    }
+    std::string item = acceptEncoding.substr(pos, comma - pos);
+    pos = comma + 1;
+
+    size_t semi = item.find(';');
+    std::string coding = trimWhitespace(item.substr(0, semi));
+    if (strcasecmp(coding.c_str(), "gzip") != 0 &&
+        strcasecmp(coding.c_str(), "x-gzip") != 0) {
+      continue;
+    }
+
+    // Look for a q parameter. Without a valid one, the weight is 1. Only the
+    // first q counts, the same as only the first gzip entry counts.
+    bool isZero = false;
+    while (semi != std::string::npos) {
+      size_t next = item.find(';', semi + 1);
+      std::string param = trimWhitespace(item.substr(semi + 1, next - semi - 1));
+      if (param.size() >= 2 && (param[0] == 'q' || param[0] == 'Q') &&
+          param[1] == '=') {
+        bool zero;
+        if (parseQvalue(param.substr(2), &zero)) {
+          isZero = zero;
+        }
+        break;
+      }
+      semi = next;
+    }
+    return !isZero;
+  }
+  return false;
+}
+
 ResponseHeaders& HttpResponse::headers() {
   return _headers;
 }
@@ -96,16 +180,10 @@ void HttpResponse::writeResponse() {
   } else if (_statusCode == 101 || _pBody == nullptr) {
     gzip = false;
   } else {
-    RequestHeaders h = _pRequest->headers();
+    const RequestHeaders& h = _pRequest->headers();
     auto acceptEncoding = h.find("Accept-Encoding");
     if (acceptEncoding != h.end()) {
-      std::string enc = acceptEncoding->second;
-      if (enc.find("gzip") != std::string::npos) {
-        gzip = true;
-      } else {
-        // There was an "Accept-Encoding", but it didn't include gzip
-        gzip = false;
-      }
+      gzip = acceptsGzip(acceptEncoding->second);
     } else {
       // No "Accept-Encoding" header
       gzip = false;
