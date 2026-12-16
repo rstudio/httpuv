@@ -432,19 +432,7 @@ void RWebApplication::onWSMessage(std::shared_ptr<WebSocketConnection> pConn,
 
 void RWebApplication::onWSClose(std::shared_ptr<WebSocketConnection> pConn) {
   ASSERT_MAIN_THREAD()
-  // The R onWSClose function runs each close handler in try(), but try() does
-  // not catch an interrupt (Ctrl-C). Rcpp turns the interrupt into a C++
-  // exception. Catch it here, as the other callbacks do, so it doesn't escape
-  // into later's event loop and show up as "c++ exception (unknown reason)".
-  // The connection is already closed, so there's nothing else to do. Close
-  // handlers after the interrupted one do not run, and the interrupt is
-  // dropped.
-  // https://github.com/rstudio/httpuv/issues/130
-  try {
-    _onWSClose(externalize_shared_ptr(pConn));
-  } catch (...) {
-    debug_log("Exception occurred in _onWSClose", LOG_INFO);
-  }
+  _onWSClose(externalize_shared_ptr(pConn));
 }
 
 
