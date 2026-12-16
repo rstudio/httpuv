@@ -900,4 +900,19 @@ test_that("A Date in staticPathOptions headers replaces the default one (#447)",
 
   expect_identical(date_lines("/date/"), user_date)
   expect_length(date_lines("/"), 1)
+
+  # A 304 sends the same Date as a 200 would.
+  not_modified <- function(path) {
+    header_values(
+      local_url(path, s$getPort()),
+      "Date",
+      handle = handle_setheaders(
+        new_handle(),
+        "If-Modified-Since" = "Mon, 01 Jan 2038 12:00:00 GMT"
+      ),
+      gzip = FALSE
+    )
+  }
+  expect_identical(not_modified("/date/"), user_date)
+  expect_length(not_modified("/"), 1)
 })
