@@ -916,3 +916,32 @@ test_that("A Date in staticPathOptions headers replaces the default one (#447)",
   expect_identical(not_modified("/date/"), user_date)
   expect_length(not_modified("/"), 1)
 })
+
+test_that("304 responses keep staticPathOptions headers in any letter case", {
+  s <- startServer(
+    "127.0.0.1",
+    randomPort(),
+    list(
+      staticPaths = list(
+        "/" = staticPath(
+          test_path("apps/content"),
+          headers = list("cache-control" = "max-age=60", "ETAG" = "\"abc\"")
+        )
+      )
+    )
+  )
+  on.exit(s$stop())
+
+  r <- fetch(
+    local_url("/mtcars.csv", s$getPort()),
+    handle_setheaders(
+      new_handle(),
+      "If-Modified-Since" = "Mon, 01 Jan 2038 12:00:00 GMT"
+    ),
+    gzip = FALSE
+  )
+  expect_identical(r$status_code, 304L)
+  h <- parse_headers_list(r$headers)
+  expect_identical(h$`cache-control`, "max-age=60")
+  expect_identical(h$etag, "\"abc\"")
+})

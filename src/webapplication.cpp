@@ -455,6 +455,23 @@ void RWebApplication::onWSClose(std::shared_ptr<WebSocketConnection> pConn) {
 // Unlike most of the methods for an RWebApplication, these ones are called on
 // the background thread.
 
+// Return true if a header with this name belongs in a 304 (Not Modified)
+// response. See https://www.rfc-editor.org/rfc/rfc9110#section-15.4.5
+// A user-supplied Date is kept, so a 304 sends the same Date as a 200 would;
+// otherwise HttpResponse adds the default Date. Header names are
+// case-insensitive (RFC 9110 section 5.1).
+static bool isNotModifiedHeader(const std::string& name) {
+  static const char* const names[] = {
+    "Cache-Control", "Content-Location", "Date", "ETag", "Expires", "Vary"
+  };
+  for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+    if (strcasecmp(name.c_str(), names[i]) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
   std::shared_ptr<HttpRequest> pRequest
 ) {
@@ -609,14 +626,8 @@ std::shared_ptr<HttpResponse> RWebApplication::staticFileResponse(
     ResponseHeaders::const_iterator it;
     for (it = extraRespHeaders.begin(); it != extraRespHeaders.end(); it++) {
       if (status_code == 304) {
-        // For a 304 response, only a few headers should be added. See
-        // https://tools.ietf.org/html/rfc7232#section-4.1
-        // A user-supplied Date is kept, so a 304 sends the same Date as a 200
-        // would; otherwise HttpResponse adds the default Date.
-        if (it->first == "Cache-Control" || it->first == "Content-Location" ||
-            it->first == "ETag" || it->first == "Expires" || it->first == "Vary" ||
-            strcasecmp(it->first.c_str(), "Date") == 0)
-        {
+        // For a 304 response, only a few headers should be added.
+        if (isNotModifiedHeader(it->first)) {
           respHeaders.push_back(*it);
         }
 
