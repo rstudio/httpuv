@@ -5,6 +5,15 @@
 - The httpuv package is now licensed under the MIT License.
   ([\#418](https://github.com/rstudio/httpuv/issues/418))
 
+- Fixed [\#448](https://github.com/rstudio/httpuv/issues/448): When a
+  keep-alive client disconnects while a response body is still being
+  sent, the response is now released. Before, the response was never
+  freed, so, for example, an owned file stayed open (and, on Windows, on
+  disk) until R exited. Also, when writing a response body or reading
+  its file fails, the connection is now closed instead of left open with
+  a short body (thanks to [@lab1702](https://github.com/lab1702),
+  [\#460](https://github.com/rstudio/httpuv/issues/460)).
+
 - Fixed [\#439](https://github.com/rstudio/httpuv/issues/439): Multiple
   `Cookie` request headers are now combined with `"; "` instead of
   `","`, as required by RFC 6265 (thanks to
