@@ -45,12 +45,19 @@ public:
     return res;
   }
 
-  void end() {
+  void end(int status) {
     ASSERT_BACKGROUND_THREAD()
     pParent->_pDataSource->freeData(buffer);
     pParent->_activeWrites--;
 
-    if (handle.handle->write_queue_size == 0) {
+    if (status < 0) {
+      // The write failed or was cancelled (for example, the client
+      // disconnected). Stop writing so the response can be released.
+      pParent->_errored = true;
+    }
+
+    // Use the parent's handle: handle.handle is not set if uv_write() failed.
+    if (pParent->_pHandle->write_queue_size == 0) {
       // Write queue is empty, so we're ready to check for
       // more data and send if it available.
       pParent->next();
@@ -93,7 +100,7 @@ void InMemoryDataSource::add(const std::vector<uint8_t>& moreData) {
 static void writecb(uv_write_t* handle, int status) {
   ASSERT_BACKGROUND_THREAD()
   WriteOp* pWriteOp = (WriteOp*)handle->data;
-  pWriteOp->end();
+  pWriteOp->end(status);
 }
 
 void ExtendedWrite::begin() {
@@ -170,5 +177,10 @@ void ExtendedWrite::next() {
   WriteOp* pWriteOp = new WriteOp(this, prefix, buf, suffix);
   _activeWrites++;
   auto op_bufs = pWriteOp->bufs();
-  uv_write(&pWriteOp->handle, _pHandle, &op_bufs[0], op_bufs.size(), &writecb);
+  int r = uv_write(&pWriteOp->handle, _pHandle, &op_bufs[0], op_bufs.size(), &writecb);
+  if (r != 0) {
+    // libuv rejected the write (for example, the handle is closing) and will
+    // never call writecb, so call it here with the error.
+    writecb(&pWriteOp->handle, r);
+  }
 }
